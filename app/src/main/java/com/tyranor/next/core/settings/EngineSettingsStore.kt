@@ -118,6 +118,20 @@ object EngineSettingsStore {
     const val KEY_RENPY_DONT_USE_GL2 = "renpy_dont_use_gl2"
     const val KEY_RENPY_RECOMPILE = "renpy_recompile"
 
+    // Ren'Py 8.6 运行时（t-satoru-Studio/renpy-android-runtime）的 App prefs 键；与 PerGameSettingsStore.F_RENPY86_*、
+    // GameOverridePartitions.KEY_RENPY86_* 字面量锚定（由 RenPy86SettingsKeysTest 约束）。
+    // 与上面 JoiPlay 插件的 renpy_* 开关互不共用：默认值不同（运行时默认跟随游戏），8.6 运行时也不认 JoiPlay 的键。
+    const val KEY_RENPY86_HW_VIDEO = "renpy86_hw_video"
+    const val KEY_RENPY86_AUTOSAVE = "renpy86_autosave"
+    const val KEY_RENPY86_PHONE_SMALL_VARIANT = "renpy86_phone_small_variant"
+    const val KEY_RENPY86_VSYNC = "renpy86_vsync"
+    const val KEY_RENPY86_LESS_MEMORY = "renpy86_less_memory"
+    const val KEY_RENPY86_LESS_UPDATES = "renpy86_less_updates"
+    const val KEY_RENPY86_RECOMPILE = "renpy86_recompile"
+    const val KEY_RENPY86_VIRTUAL_KEYS = "renpy86_virtual_keys"
+    const val KEY_RENPY86_GAMEPAD = "renpy86_gamepad"
+    const val KEY_RENPY86_UPDATE_CHECK = "renpy86_update_check"
+
     // Ruffle 外置模块的 App prefs 键（独立于插件 wire 键：插件 settings 节的键名是 backend/quality/
     // scaleMode/letterbox/loadBehavior 与 app.screenTimeout，由 RuffleExternalEngineModule 组装）
     const val KEY_RUFFLE_SCREEN_TIMEOUT = "ruffle_screen_timeout"
@@ -165,6 +179,10 @@ object EngineSettingsStore {
     const val KEY_RPG_SAVE_INTEROP = "rpg_save_interop"
     const val KEY_RPG_MV_ENGINE_VERSION = "rpg_mv_engine_version"
     const val KEY_RPG_MZ_ENGINE_VERSION = "rpg_mz_engine_version"
+    // MZ（TynMZ-0.2）专有：Effekseer 闸门与音频流式解码。只对 MZ 会话有意义，
+    // MV 的三条链路不读这两项（见 docs/RPGMaker-MZ-移植实施方案.md 阶段 C/D）。
+    const val KEY_RPG_EFFEKSEER_MODE = "rpg_effekseer_mode"
+    const val KEY_RPG_AUDIO_STREAMING = "rpg_audio_streaming"
 
     // RPG Maker RGSS 外置模块（settings extra 的 rpg 节，键名与 RPGM 插件 MKXPConfigurationParser 一致）
     const val KEY_RPG_USE_RUBY18 = "rpg_use_ruby18"
@@ -305,12 +323,37 @@ object EngineSettingsStore {
     const val RPG_MZ_V1 = "v1"
     const val RPG_MV_V2 = "v2"
     const val RPG_MZ_V2 = "v2"
+
+    /**
+     * MZ 的 Effekseer 闸门取值域。`auto` 按 WebView 的 Chromium 主版本判定（< 124 关闭），
+     * `on` / `off` 是手动逃生口——阈值来自单方记录，是本计划最大的不确定项，
+     * 所以必须允许用户绕过自动判定。
+     */
+    const val RPG_EFFEKSEER_AUTO = "auto"
+    const val RPG_EFFEKSEER_ON = "on"
+    const val RPG_EFFEKSEER_OFF = "off"
+    val RPG_EFFEKSEER_MODES = setOf(RPG_EFFEKSEER_AUTO, RPG_EFFEKSEER_ON, RPG_EFFEKSEER_OFF)
+
+    /** MZ 音频流式解码默认开：长 BGM 不走整段 decodeAudioData（慢机上会 20s+ 才出声）。 */
+    const val RPG_AUDIO_STREAMING_DEFAULT = true
     // 与 PerGameSettingsStore.F_RPG_* 同名，分属不同 prefs 文件（yukihub_prefs vs tyranor_game_overrides）
     // Ren'Py 版本取值常量
     const val RENPY_AUTO = "auto"
     const val RENPY_85 = "8.5"
     const val RENPY_850 = "8.5.0"
     const val RENPY_853 = "8.5.3"
+
+    /** Ren'Py 8.6 系列（SDL3），由独立运行时 APK 承载，覆盖 8.6.x 各补丁版本。 */
+    const val RENPY_86 = "8.6"
+
+    // Ren'Py 8.6 运行时的三态取值（与运行时 tyranor_runtime.json 的 enum 取值一致）：game = 交给游戏自己决定
+    const val RENPY86_FOLLOW_GAME = "game"
+    const val RENPY86_ON = "on"
+    const val RENPY86_OFF = "off"
+    val RENPY86_TRISTATE: Set<String> = linkedSetOf(RENPY86_FOLLOW_GAME, RENPY86_ON, RENPY86_OFF)
+
+    fun normalizeRenPy86TriState(v: String?): String =
+        v?.trim()?.lowercase(java.util.Locale.ROOT)?.takeIf { it in RENPY86_TRISTATE } ?: RENPY86_FOLLOW_GAME
     const val RENPY_77 = "7.7.1"
 
     /** 历史 8.5 选择值对应原 8.5.0 模块，不自动升级到 8.5.3。 */
@@ -809,6 +852,7 @@ object EngineSettingsStore {
         return when (normalizeRenpyVersion(v)?.trim()) {
             RENPY_850 -> RENPY_850
             RENPY_853 -> RENPY_853
+            RENPY_86 -> RENPY_86
             RENPY_77 -> RENPY_77
             else -> RENPY_AUTO
         }
@@ -1108,6 +1152,16 @@ object EngineSettingsStore {
     fun setRpgMzEngineVersion(c: Context, v: String) =
         prefs(c).edit().putString(KEY_RPG_MZ_ENGINE_VERSION, normalizeRpgMz(v)).apply()
 
+    fun getRpgEffekseerMode(c: Context): String =
+        normalizeRpgEffekseerMode(prefs(c).getString(KEY_RPG_EFFEKSEER_MODE, RPG_EFFEKSEER_AUTO))
+    fun setRpgEffekseerMode(c: Context, v: String) =
+        prefs(c).edit().putString(KEY_RPG_EFFEKSEER_MODE, normalizeRpgEffekseerMode(v)).apply()
+
+    fun isRpgAudioStreaming(c: Context): Boolean =
+        prefs(c).getBoolean(KEY_RPG_AUDIO_STREAMING, RPG_AUDIO_STREAMING_DEFAULT)
+    fun setRpgAudioStreaming(c: Context, b: Boolean) =
+        prefs(c).edit().putBoolean(KEY_RPG_AUDIO_STREAMING, b).apply()
+
     private fun normalizeRpgMv(v: String?): String = when (v?.trim()?.lowercase()) {
         RPG_MV_V1 -> RPG_MV_V1
         RPG_MV_V2 -> RPG_MV_V2
@@ -1120,6 +1174,12 @@ object EngineSettingsStore {
         RPG_MZ_V2 -> RPG_MZ_V2
         RPG_MZ_V0 -> RPG_MZ_V0
         else -> RPG_MZ_V0
+    }
+
+    /** Effekseer 模式：未知值一律归 `auto`，不让下拉之外的脏值一路带到宿主。 */
+    fun normalizeRpgEffekseerMode(v: String?): String {
+        val t = v?.trim()?.lowercase().orEmpty()
+        return if (t in RPG_EFFEKSEER_MODES) t else RPG_EFFEKSEER_AUTO
     }
 
     // ---------- RPG Maker RGSS 外置模块 ----------
@@ -1295,6 +1355,70 @@ object EngineSettingsStore {
     fun resetRenPy(c: Context) {
         val editor = prefs(c).edit()
         RENPY_BOOL_KEYS.forEach(editor::remove)
+        editor.apply()
+    }
+
+    // ---------- Ren'Py 8.6 运行时 ----------
+
+    /**
+     * Ren'Py 8.6 运行时的配置节（10 项，与运行时 SETTINGS 载荷 values 的键一一对应）。
+     * 默认值与运行时自己的默认值相同：使用默认值时，一切由 Ren'Py 和游戏自己决定。
+     */
+    data class RenPy86(
+        var hwVideo: String = RENPY86_FOLLOW_GAME,
+        var autosave: String = RENPY86_FOLLOW_GAME,
+        var phoneSmallVariant: Boolean = false,
+        var vsync: Boolean = true,
+        var lessMemory: Boolean = false,
+        var lessUpdates: Boolean = false,
+        var recompile: Boolean = false,
+        var virtualKeys: Boolean = true,
+        var gamepad: Boolean = true,
+        var updateCheck: Boolean = true,
+    )
+
+    private val RENPY86_KEYS = listOf(
+        KEY_RENPY86_HW_VIDEO, KEY_RENPY86_AUTOSAVE, KEY_RENPY86_PHONE_SMALL_VARIANT, KEY_RENPY86_VSYNC,
+        KEY_RENPY86_LESS_MEMORY, KEY_RENPY86_LESS_UPDATES, KEY_RENPY86_RECOMPILE,
+        KEY_RENPY86_VIRTUAL_KEYS, KEY_RENPY86_GAMEPAD, KEY_RENPY86_UPDATE_CHECK,
+    )
+
+    fun loadRenPy86(c: Context): RenPy86 {
+        val p = prefs(c)
+        val d = RenPy86()
+        return RenPy86(
+            hwVideo = normalizeRenPy86TriState(p.getString(KEY_RENPY86_HW_VIDEO, null)),
+            autosave = normalizeRenPy86TriState(p.getString(KEY_RENPY86_AUTOSAVE, null)),
+            phoneSmallVariant = p.getBoolean(KEY_RENPY86_PHONE_SMALL_VARIANT, d.phoneSmallVariant),
+            vsync = p.getBoolean(KEY_RENPY86_VSYNC, d.vsync),
+            lessMemory = p.getBoolean(KEY_RENPY86_LESS_MEMORY, d.lessMemory),
+            lessUpdates = p.getBoolean(KEY_RENPY86_LESS_UPDATES, d.lessUpdates),
+            recompile = p.getBoolean(KEY_RENPY86_RECOMPILE, d.recompile),
+            virtualKeys = p.getBoolean(KEY_RENPY86_VIRTUAL_KEYS, d.virtualKeys),
+            gamepad = p.getBoolean(KEY_RENPY86_GAMEPAD, d.gamepad),
+            updateCheck = p.getBoolean(KEY_RENPY86_UPDATE_CHECK, d.updateCheck),
+        )
+    }
+
+    fun saveRenPy86(c: Context, r: RenPy86) {
+        prefs(c).edit().apply {
+            putString(KEY_RENPY86_HW_VIDEO, normalizeRenPy86TriState(r.hwVideo))
+            putString(KEY_RENPY86_AUTOSAVE, normalizeRenPy86TriState(r.autosave))
+            putBoolean(KEY_RENPY86_PHONE_SMALL_VARIANT, r.phoneSmallVariant)
+            putBoolean(KEY_RENPY86_VSYNC, r.vsync)
+            putBoolean(KEY_RENPY86_LESS_MEMORY, r.lessMemory)
+            putBoolean(KEY_RENPY86_LESS_UPDATES, r.lessUpdates)
+            putBoolean(KEY_RENPY86_RECOMPILE, r.recompile)
+            putBoolean(KEY_RENPY86_VIRTUAL_KEYS, r.virtualKeys)
+            putBoolean(KEY_RENPY86_GAMEPAD, r.gamepad)
+            putBoolean(KEY_RENPY86_UPDATE_CHECK, r.updateCheck)
+        }.apply()
+    }
+
+    /** 仅重置 Ren'Py 8.6 节，其余引擎设置不动。 */
+    fun resetRenPy86(c: Context) {
+        val editor = prefs(c).edit()
+        RENPY86_KEYS.forEach(editor::remove)
         editor.apply()
     }
 

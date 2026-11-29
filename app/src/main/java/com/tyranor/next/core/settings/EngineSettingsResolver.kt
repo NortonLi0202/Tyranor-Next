@@ -78,6 +78,10 @@ object EngineSettingsResolver {
                 EngineSettingsStore.getGraphicsSettings(app, GraphicsFamily.SIGLUS),
                 GraphicsSettingsCodec.readOverride(override, GraphicsFamily.SIGLUS),
             ),
+            onsGraphics = GraphicsSettingsCodec.resolve(
+                EngineSettingsStore.getGraphicsSettings(app, GraphicsFamily.ONS),
+                GraphicsSettingsCodec.readOverride(override, GraphicsFamily.ONS),
+            ),
             krEngineVersion = EffectiveEngineSettings.resolveKrVersion(
                 str(PerGameSettingsStore.F_ENGINE_VERSION),
                 EngineSettingsStore.getKrEngineVersion(app),
@@ -191,6 +195,16 @@ object EngineSettingsResolver {
             rpgSaveInterop = EffectiveEngineSettings.resolveBool(
                 bool(PerGameSettingsStore.F_RPG_SAVE_INTEROP),
                 EngineSettingsStore.isRpgSaveInterop(app),
+            ),
+            rpgEffekseerMode = EffectiveEngineSettings.resolveAllowed(
+                str(PerGameSettingsStore.F_RPG_EFFEKSEER_MODE),
+                EngineSettingsStore.getRpgEffekseerMode(app),
+                EngineSettingsStore.RPG_EFFEKSEER_MODES,
+                EngineSettingsStore.RPG_EFFEKSEER_AUTO,
+            ),
+            rpgAudioStreaming = EffectiveEngineSettings.resolveBool(
+                bool(PerGameSettingsStore.F_RPG_AUDIO_STREAMING),
+                EngineSettingsStore.isRpgAudioStreaming(app),
             ),
             rpgMvVersion = EffectiveEngineSettings.resolveRpgVersion(
                 str(PerGameSettingsStore.F_RPG_MV_VERSION),
@@ -331,6 +345,10 @@ object EngineSettingsResolver {
                 EngineSettingsStore.loadRenPy(app),
                 PerGameSettingsStore.toRenPyOverride(override),
             ),
+            renpy86 = EffectiveEngineSettings.mergeRenPy86(
+                EngineSettingsStore.loadRenPy86(app),
+                PerGameSettingsStore.toRenPy86Override(override),
+            ),
             ruffle = EffectiveEngineSettings.mergeRuffle(
                 EngineSettingsStore.loadRuffle(app),
                 PerGameSettingsStore.toRuffleOverride(override),
@@ -373,7 +391,10 @@ data class ResolvedEngineSettings(
     val ons: EngineSettingsStore.Ons,
     val krGraphics: GraphicsSettings = GraphicsSettings.defaults(GraphicsFamily.KR),
     val artGraphics: GraphicsSettings = GraphicsSettings.defaults(GraphicsFamily.ARTEMIS),
+    /** 共用滤镜链生效值；Siglus 本体与 RealLive / AVG32 / UK2 一同消费。 */
     val siglusGraphics: GraphicsSettings = GraphicsSettings.defaults(GraphicsFamily.SIGLUS),
+    /** ONScripter 共用滤镜链生效值（经 vendored SDL2 胶水代理消费）。 */
+    val onsGraphics: GraphicsSettings = GraphicsSettings.defaults(GraphicsFamily.ONS),
     val krEngineVersion: String,
     val krKernel: String,
     val krScopedSaveDir: Boolean,
@@ -407,6 +428,10 @@ data class ResolvedEngineSettings(
     val rpgLegacyRenderer: Boolean,
     /** MV/MZ 存档互通生效值（单游戏覆盖 > 全局）。合并值不区分引擎，消费方须以引擎类型门控。 */
     val rpgSaveInterop: Boolean,
+    /** MZ（TynMZ-0.2）Effekseer 闸门生效值：auto / on / off。消费方须以引擎类型门控。 */
+    val rpgEffekseerMode: String,
+    /** MZ（TynMZ-0.2）音频流式解码生效值。消费方须以引擎类型门控。 */
+    val rpgAudioStreaming: Boolean,
     val rpgMvVersion: String,
     val rpgMzVersion: String,
     val renpyVersion: String,
@@ -458,6 +483,8 @@ data class ResolvedEngineSettings(
     val rpg: EngineSettingsStore.RpgMaker,
     /** Ren'Py 外置模块生效配置（三级合并结果，启动时经 settings extra 下发）。 */
     val renpy: EngineSettingsStore.RenPy,
+    /** Ren'Py 8.6 运行时设置（与 JoiPlay 插件的 [renpy] 节互不共用）。 */
+    val renpy86: EngineSettingsStore.RenPy86 = EngineSettingsStore.RenPy86(),
     /** Ruffle 外置模块生效配置（三级合并结果，启动时经 settings extra 下发）。 */
     val ruffle: EngineSettingsStore.Ruffle,
     /** MAGES.（impacto）宿主生效配置（三级合并结果，启动时经 settings extra 下发）。 */

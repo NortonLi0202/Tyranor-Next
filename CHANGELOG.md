@@ -4,6 +4,60 @@
 
 - 修复 RPG Maker MV/MZ 的 DKTools 缺失文件索引兼容（解决语言目录存在却报找不到 `locales/en.json` 的问题）：覆盖 Tyranor-2.3.4 与 TynMV/TynMZ 宿主，保留游戏原有索引，在游戏脚本前安装加载门禁并异步预取；独立执行器构建会话内只读索引（HTTP 扫描中返回 202、关闭会话取消任务），排除已知存档/备份目录并按会话区分 cookie，支持资源名大小写/空白匹配与重复加载复用；ASAR 补齐两套宿主的 unpacked 整文件/流式/Range 读取、隐式目录、实际文件长度与归档根目录精确资源回退，避免重复扫描 ASAR 容器及 unpacked 镜像；全局节点超限或扫描超限时独立降级至语言/数据目录，隔离普通子目录 I/O 错误，聚焦扫描的临时错误允许立即重试并补齐退避与 CI JavaScript 回归门禁。
 
+- 新增 Ren'Py 8.6 运行时（t-satoru-Studio/renpy-android-runtime，包名 `com.tyranor.runtime.renpy86`），作为内置外置 APK 引擎模块接入，Ren'Py 版本选项多了「8.6」。
+  - 自动模式在游戏的 `script_version` 为 8.6 及以上时选用 8.6；启动时重新读取版本，旧扫描记录不必重扫。引擎页与缺失提示打开运行时的发布页下载，更新检查由运行时自己负责。
+  - Ren'Py 引擎设置新增独立的「Ren'Py 8.6 运行时设置」分区（全局与单游戏），与 JoiPlay 插件的开关分开保存，启动时下发给运行时；默认值与运行时一致，不改设置时游戏行为不变。
+  - 该包不再作为第三方运行时模块出现在「引擎模块管理」中。之前以第三方模块方式绑定的游戏升级后会降级为未知，重新扫描即可识别为 Ren'Py。存档管理与 WebDAV 同步改按 Ren'Py 处理；之前同步过的游戏会按新身份重新同步，旧的云端备份不会自动迁移，本地存档不受影响。
+
+- 系统云备份排除可重新下载的攻略缓存；修复 Android 8–9 存相册缺少授权入口、切换时区后旧游玩记录的按日估算未及时刷新的问题。
+
+- 修复书笺读写失败后的数据保护和重试、分享预览退场与旋转后的页码同步、点缀色恢复、补充平面字符和纸面分页的边界问题。
+
+- 书笺分享图上的游玩时长不足一小时按分钟显示，与书架一致。
+
+- 修复书笺与结局标记并发编辑时可能覆盖彼此的问题，导入的攻略在更换失败后保留原副本，文件大小未知时按实际读取结果判断，并为超长单行正文分页。
+- 分享只导出当前设置生成的图片，各次分享使用独立附件批次，多张图片全部写完后才发布到相册。修复关闭落款后存档模板仍可能显示署名的问题。
+- 修复翻开的书在窗口变窄或变宽时跳错分栏、书名或封面修改后分享仍用旧信息，以及截图缩略图的读屏与加载问题。
+- 修复半小时夏令时回拨时钟点分布漏算游玩时长的问题。
+- 修复设备时间回拨后游玩数据使用错误的开始日期，以及隔天返回同一游戏时分享图显示错误的最近游玩时间。
+- 优化分享页易用性与平板适配：默认以简洁视图呈现（实时预览、模板条、醒目的「自定义与高级选项」入口卡片及顶栏快捷调节图标；游玩数据选中月历时直接显示月份切换），点击后在同页展开全部高级自定义选项且保持实时预览可见；「你的署名」与「印文」隐藏内联输入框，改为设置行点击弹出统一单行输入弹窗；支持平板横竖屏双栏与宽屏居中限宽布局。
+- 翻开的书在子页上点击书籍之外的空白处改为直接合上收起整本书（存在禁止关闭或未保存确认拦截时保留保护）；返回键、点左窄边与向右拖动仍先翻回上一页。
+- 修复双页模式下继续翻开多层子页时，翻过去的纸页层级低于左页扉页而从扉页背后穿帮的问题（翻过中缝后按真实物理层级叠在左页之上，并同步更新左侧顶层扉页与底层背面淡出）。
+- 读本资料与图片改为一次获取长期复用并迁至持久化目录（不再按天自动重新请求），卷首、攻略、角色、关联作品速览以及评分、制作人员、截图等全部远程读本页页尾均提供「刷新」（刷新期间保留旧正文，失败保留旧资料并提示）；从游戏库删除游戏或移除扫描目录时，一并清理仅归属该游戏且不再被其他游戏引用的读本缓存、读本图片与导入的 txt 攻略副本（书笺继续保留）。
+- 分享页预览与翻开的书内截图新增共用全屏大图查看器：支持双指缩放、双击放大、左右滑动切换与返回键关闭；书内截图查看器关闭后自动同步到最后浏览的那一张。
+- 修复翻开的书内截图偶发加载失败的问题：同一张图的大图与缩略图合并为单次下载、并发上限 4 路，失败后按递增间隔持续重试并在网络恢复或回到前台时立即再试，解码损坏时自动删缓存重下。
+- 「导读」「手记」两栏改名为「卷首」「书笺」（日文「巻頭」「栞文」，英文 Preface / Letter）。
+- 书笺栏只保留「分享」，点开进入带「书笺 / 游玩数据」的分享页。每次进入固定默认停在书笺第一个模板，切换到游玩数据也默认停在第一个模板，返回时回到原处；「复制全文」移到分享页的书笺标签底部。书笺模板有五套成品版式——对白（ADV 对话框）、琉璃（毛玻璃卡片）、票根（入场券与存根条码）、专栏（杂志排版）、八行笺（竖排朱丝栏）——以及夜墨、素笺、稿纸和自定义。可换点缀色与字号，选择要印的资料，长书笺自动分张。封面取景改为单独的全屏取景编辑器：点「调整封面取景」或轻点预览里的封面打开，取景框按当前模板封面那一块的形状画（矩形、圆角或星轨的圆形头像），框不动、拖动与双指缩放图片，双击放大到 2 倍，点「完成」才生效。两个标签共用每本书的封面取景和落款署名，可自定印文或关闭分享来源，均可调用系统分享或存到 Pictures/Tyranor Next 相册。
+- 分享页切标签时预览和选项一起滑动，换模板或翻张时预览按顺序滑换；调选项和拖动取景时原地更新，图变短时底下垫纸色。
+- 新增「游玩数据」分享图，可选档案、月历、存档和星轨四套模板。「存档」做成读档界面：封面只出现一次，是「最近一次」的宽幅大预览（取景框随之是一块 16:9 圆角矩形），其余三个存档位改成文字行；初次游玩在今天时写「今天」，只玩过一次 / 一天时注明。游玩时长按本地日历日记录，跨午夜分到两天；可在图里查看每日热力格、每月时长与有记录月份的月历，时长显示到分钟。更新前记录的时长（没有按天明细）从开始时间按连续游玩拆到各天，跨午夜、跨月的旧记录不再全部算在开始那天，每日时长之和与累计时长一致。
+- 分享页在没写书笺或没有游玩记录时改用样张：缩略图和预览用示例内容画出（书名、封面与落款仍是这本书的），预览下方以「样张」小胶囊开头说明没有内容，此时不能分享、存相册或复制，不再只剩一行字和一排空白缩略图。
+- 翻开的书「攻略」栏：信息源没有攻略时可从游戏目录（含两层子文件夹）导入 txt 攻略，单个不超过 512 KB，自动识别 UTF-8 / UTF-16 / GBK / Shift_JIS / Big5；导入后按章节标题切章、长章分页，选项 / 注释 / 小标题各有排版，带「章节目录」书页与上一页 / 下一页，读到第几页会记住；可更换文件或移除（只删本机副本）。
+- 书里不再放外部链接：卷首、角色页与作品速览去掉了「外部页面」，也不再向目录接口请求链接数据。
+- 分享页的选项区变大：手机竖屏上滑选项列表时，预览先跟手缩到约四成高，再滚动列表；列表回到顶后下拉或轻点小预览即可展开。
+- 书里分栏（目录 / 卷首 / 攻略 / 书笺 / 管理）切换提速：旧页散墨与新页显影交叠播放，约 0.3 秒完成（原来要先等旧页散完再显影，约 0.85 秒），去掉交接处一帧跳变，内容按切换方向轻移几 dp。
+- 书里翻页改为克制的硬页翻转：整页只绕书脊转，去掉外缘掀角和扫光，透视放平（手机上立起时外缘最多放大约 5%，不再扫过大半屏），页内明暗与下页软影减到原来的三分之一以下，无过冲、约 0.45 秒停稳（比上一版略慢一点）；手机单页翻过中缝后背面很快恢复纸色。书脊两端始终贴住中缝，不会撕开再合上。
+- 修复藏书阁在封面 / 书脊之间切换时，未满一层的末本先立直落位、停一下再突然歪倒：变形卡片现在带着斜倚角度一路飞，落位时就是靠在邻书上的样子（反方向切换时一路慢慢立直）。
+- 「游戏盒」翻开的书新增「卷首」「攻略」「书笺」三栏：卷首印出 NextMoe 汇总的多站评分（含分布与人气）、作品资料与全部制作人员、可切换语言的简介、登场人物（可点开角色页：立绘、资料、特征、出场作品）、标签、截图大图与关联作品速览；攻略按路线列出攻略站选项图，可盖「已达成」朱印、一键展开；书笺是只存在本机的横线纸心得。未绑定作品时给出候选与手动查找，确认后写入 NextMoe 条目绑定。单页的分栏扩为五栏，双页左页改为「卷首 · 攻略 · 书笺 · 管理」四栏，单双页切换时正在读的那一栏跟着走。
+
+- 翻开的书扉页封面版画按封面原图比例排、四角改为细角，不再被应用圆角裁掉封面四角。
+
+- 新增 RPG Maker MZ 运行时 `TynMZ-0.2`（原 `TynMZ-0.1`，设置里只是显示名，存储值仍是 `"v2"`，升级无需迁移）：加密素材缓存治理、启动就绪判定、音频流式解码与 Effekseer 闸门四项能力，MV 的三条链路（`Tyranor-2.3.4` / `TynMV-0.1` / `TynMV-0.2`）行为零变化。
+  - **加密素材缓存**：MZ 的加密资源在 URL 末尾追加一个 `_`（`img/a.png_`、`audio/bgm/x.ogg_`），旧实现按最后一个 `.` 取后缀得到 `".png_"`，不在白名单里 → 落到 `no-cache` 且不发 ETag → 每张加密图、每段加密音频每次请求整块重传（切场景明显卡顿）。现在只剥一层尾随 `_` 再按基础扩展名判定（`a.png__` 不是合法加密名，不会被递归剥成 `.png` 放行），MIME 同样按基础名给出；MZ 会话在直接命中失败后回退去掉尾随 `_` 的明文同名文件，混合加密工程的明文补丁素材不再 404。
+  - **启动就绪**：MZ 的 `index.html` 只直接引用 `js/main.js`，其余脚本动态注入，`PluginManager.setup` → `effekseer.initRuntime(wasm)` 之后才 `SceneManager.run`。原来按「首帧可见」揭开启动页，会出现加载条消失但游戏还在黑屏解 wasm。现在轮询就绪探针：`SceneManager._scene` + `DataManager.isDatabaseLoaded()` + 渲染器已建（MZ 的 `Graphics._app`，兼容 MV 的 `_renderer`）三者同时成立才揭开；15s 超时则揭开并记 warn（不卡死），看门狗从页面开始加载起一直保留到揭开。
+    - 首版探针只判 `SceneManager._scene`，会在「场景刚被 `goto` 创建、数据库一个字节都没加载」时就判就绪，真机表现是黑屏或残缺画面（日志 `11_28-19-34-33_667.log`：`mz scene ready after 700ms` 之后一个 `data/` 请求都没有）。
+    - 探针**不依赖** `Graphics.frameCount`：MZ 的 `frameCount` 只在 `Graphics.initialize` 置 0、之后从不递增（实测 rmmz_core 全文只有 `this.frameCount = 0`），拿它作「主循环已跑帧」的判据会恒为 false，把每次启动都拖到 15s 超时。
+  - **超宽纹理降采样**：超过 `GL_MAX_TEXTURE_SIZE` 的图（MZ 立绘常把整段动画压成一张长条图）会被 WebGL 拒绝上传，日志报 `WebGL: INVALID_VALUE: texImage2D: width or height out of range`，表现为「部分画面不显示」。实测样本 542 张图里 156 张宽 > 4096、130 张 > 8192，最大 15400×1000。现在在 `Bitmap._createBaseTexture` 阶段按 `maxSize/长边` 等比缩到上限内，并把缩放比记在 Bitmap 上，同步折算 `Sprite` / `TilingSprite` 的 `setFrame`（PIXI 对超出 baseTexture 的 frame 会直接抛错，且必须向下取整，否则 15400×1000 → 4096×266 会溢出 265）。`Bitmap.width/height` 仍读原图，所以布局、动画帧坐标与碰撞判定不变。常开，无开关；未超限的图不缩放，不损失清晰度。
+  - **音频流式解码**：MZ 的 `audioFileExt()` 硬编码 `.ogg`、`Html5Audio` 已删除，Android WebView 的 `canPlayType` 通常返回 `"maybe"`，于是走 `decodeAudioData` 整段解码（慢机上长 BGM 要 20s+ 才出声）。新增设置项钉 `WebAudio._shouldUseDecoder` 为真，走游戏自带的 `js/libs/vorbisdecoder.js`；该库缺失时保持原实现，不会把 BGM 钉哑。
+  - **Effekseer 闸门**：Chromium WebView < 124 上 MZ 实例化 Effekseer WASM 会在 10–30s 后确定性杀进程，唯一有效的手段是阻止 WASM 实例化。新增 `auto` / `on` / `off` 设置（默认 `auto` 按 WebView 主版本判定，解析不出主版本走保守侧），桩在 `earlyHtml` 里以 setter 拦截安装（必须早于 `effekseer.min.js`，一次性赋值会被库的自我赋值覆盖），`lateHook` 里再按能力探测兜底。桩的形态是**静默桩**而不是把全局置为 `undefined`：MZ 的 `main.js` 在 `initEffekseerRuntime()` 里无判空地调 `effekseer.initRuntime(wasmUrl, onLoad, onError)`，而 `onLoad` 是 `SceneManager.run(Scene_Boot)` 的唯一入口（实测样本 MZ 1.9.0 `main.js:142-151`），置空会让这行抛 TypeError、启动断在黑屏。关闭时保留 `initRuntime` 并回调 `onLoad`，只让 `createContext` 返回空值——代价是没有粒子特效（`Sprite_Animation` 在 `Graphics._effekseer` 为空时直接不播），且既不实例化 WASM 也不上传 `effekseer.wasm`。
+  - **修复 MZ 1.2.0 及以上版本整套黑屏**：这些版本的 `Main.run()` 会先调 `nw.Window.get().on("close", …)`（`hookNwjsClose`），而 NW.js 垫片的窗口桩没有 `on`/`once`/`removeListener`/`emit`，`run()` 在第一句就抛 `TypeError: nw.Window.get(...).on is not a function`，`loadMainScripts()` 一个脚本都不加载——`rmmz_core.js` 连请求都不发出，画面全黑，而启动超时（阶段 H）会把这种失败伪装成「揭开得慢一点」。真机日志样本 `11_28-18-44-40_084.log:6494-6502` 即为此。垫片窗口对象补齐 EventEmitter 接口面；`nw.App.argv` / `nw.App.quit()` / `chrome.runtime.reload()` 一类调用被 `Utils.isNwjs()` 门控，宿主钉为 `false` 后不可达。
+  - **MZ 会话资产独立**：新增 `engine/src/main/assets/rpgmaker/mz/`（与 `rpgmv-v1/` 并列）承载 MZ v2 的 lateHook 与两个 scriptAppends；v0 的 `__rmmz__.js` / `__hook_rmmz_*.js` 仍被 `TyranoActivity` 使用，保持不动。这两项 MZ 专有设置只在设置页选中 MZ `v2` 时显示，MV 不读它们。
+  - 计划里「lateHook 求值时 `Graphics` 已存在」的说法与代码不符：`</body>` 前的内联脚本在解析期就同步执行完，而 `rmmz_core.js` 由 `main.js` 动态插入——hook 里的相关逻辑一律走事件或能力探测 + 有界重试。
+- 修复游戏页「书架」横向滑动时底部进度轨道跟着上抬的问题。直接拖动轨道时上抬幅度更小，点按轨道跳转时仍有弹起反馈。
+
+- 修复 Android 11 及以上首次进入主界面时缺少「所有文件访问」授权提示的问题。允许暂不授权，通知权限在此流程结束后再请求。
+
+- 项目地址、更新检查和发布列表已切换到 GitHub 组织仓库 `SIRENA-Core/Tyranor-Next`。
+
 - 更新引擎页的 ShiinaRio 卡片图标。
 
 - 更新 FVP 内置运行库至 rfvp `1f0c279`，同步 WMV 影片音频流式播放与资源扫描改进。脚本选择跳过 macOS `._` 元数据文件，保留 `.bch` 优先级与 Unicode 文件名兼容。
@@ -201,6 +255,19 @@
 
 ### 修复
 
+- 统一并加固三套 GLES 滤镜代理（`FramebufferGraphicsProxy` / `OnsGraphicsProxy` / `SiglusGraphicsProxy`）的释放与租约边界：抽取 `EglTeardown` 统一解绑门禁、句柄确认销毁、按需 `eglTerminate` 与有界指数退避（共 5 次尝试，4 次间隔 1s/2s/4s/8s；`attempt <= 1` 防下溢），三代理均在 `eglInitialize` 失败时立即复位 `display`（含 `OnsGraphicsProxy` 半初始化失败统一经 `dispose()` 清理）；`FramebufferGraphicsProxy` 与 `OnsGraphicsProxy` 建面前先 `retain` 输出窗口并在 `attach()` 失败解绑时升级为终端异常，`FramebufferGraphicsProxy.draw()` 先绑定上下文并清错再分配/缩放纹理，`OnsGraphicsProxy` 以不可变 `ProducerStage` 单一 `volatile` 原子发布/清空舞台、慢路径与返回前复核关闭/失效状态，`getProducerSurface()` 的等待预算显式可传（默认 5s，ONScripter 首次索取与 60s 启动期限同源）且超时只放弃本轮返回、不再把代理判死，慢驱动编译着色器后下一次请求仍能拿到已发布的舞台；三代理 `detach`/`dispose` 均隔离 `Throwable` 且窗口/纹理释放失败只记日志不跳过 `EglTeardown.terminate`；清理耗尽一律保留驱动句柄与资源名额至进程退出（以 `GraphicsProxyResourceSlots` 进程容量 2 为自然上界，绝不跨线程析构窗口）；合并重复显示窗口封装为共享 `TextureDisplayWindow` 并由 `HandleLease` 在锁外执行一次性清理；`FrameSlotPool` 在跨尺寸重分配前先置空旧缓冲并在暂态 OOM 闩锁触发后仍优先复用已分配同尺寸空闲槽位，`detachSurface()` 入口即清旧输出标志与视口。
+- 加固 RealLive / AVG32 / UK2 与 ONScripter 滤镜宿主的揭层、看门狗、回退与输入边界：Framebuffer 与 ONScripter 滤镜路径均由代理首帧揭层，并配 60s 独立启动期限（超时先回退直出再揭层，不再停在永久加载层或不可关闭的失败面板）；Framebuffer 看门狗按最近一次成功 `eglSwapBuffers` 判活、`onFirstFrame` 不再因暂停窗口丢弃，`FramebufferGraphicsProxy` 在 `eglSwapBuffers()` 成功后才发布触摸视口、输入纹理改尺寸同步更新共享管线预算、`FrameSlotPool` 在有效尺寸切换（如 `A→B→A`）时清除旧 OOM 闩锁，`FramebufferGameActivity` 拖拽失视口补发左键松开、轻点与延时按下共用单次视口读取移动指针、永久回退置空 `graphicsOverlay`、经典帧缓冲保持 `Bitmap`/`ByteBuffer` 成对原子分配；ONScripter 滤镜模式摘除 Surface 探针，看门狗判活恒为「输出面还在（`hasOutput()`）」（`stage` 未就绪与 OP 视频期间暂停计时），60s 启动期限（`FilterStartupBudget`，首帧以 `hasPresented()` 达成时取消）对 OP 视频播放顺延并在播片结束后重置完整窗口、`onDestroy()` 同步取消期限，纹理回调与 `onResume` 共享前台/尺寸门禁，`OnsGraphicsProxy` 重配舞台资源前清除 `hasImage` 且 `pipeline.isFailed()` 升级为终端失败触发回退，`provideProxySurface()` 在主线程非阻塞（不可用即回退）并在 SDL 线程按 15s 分块等待直到 60s 启动期限耗尽、`OnsScriptResolution` 仅匹配脚本头首行完整 `;mode###` token，`OnsSurface.surfaceChanged()` 先于分支记录物理尺寸，回退由 `OnsDirectFallback` 按 `pauseNativeForTeardown()`（先暂停 SDL 原生渲染线程）→ `onNativeSurfaceDestroyed()` → `onNativeSurfaceCreated()`（直出 Surface 有效时重取 `ANativeWindow`）→ `OnsSurface.restoreDirectGeometry()` → `onNativeSurfaceChanged()` → `resumeNativeAfterFallback()`（仅先前在运行态时恢复）执行并释放代理；`OnsProxyResizeWorker` 仅在取得有效代理 Surface 后启动并支持恢复补跑；ONS 触控通过 `OnsTouchTracker` 在 `SDLActivity.onNativeTouch` 正常派发 DOWN 后再登记，仅派发已登记触点的 MOVE/UP 并保存每触点最后坐标供失视口合成 UP、`OnsInput.isMouseSource` 显式识别 `InputDevice.SOURCE_MOUSE_RELATIVE`、鼠标 `ACTION_CANCEL` 归零按钮掩码、`ACTION_UP` 保留真实 `0` 掩码、滚轮与压力过滤非有限值；`FramebufferGameActivity` 经典预热记录前台代次以防后台过期失败回写 `frameAllocFailed`，`FrameSlotPool.tryAcquire` 复用他尺寸槽前先清旧 OOM 闩锁、`requestWarm` 跨尺寸合并单一在途任务直奔最新目标、`FramebufferGraphicsProxy` 将永久 `pipeline.isFailed()` 升级为终端失败触发经典回退、`MultiTouchWheelTracker` 按落/抬后剩余触点均值即时重锚；`ONScripter` 代理/Surface 回调收口为私有内部类，`provideProxySurface()` 复核代理回退状态，失视口分流并拦截鼠标 `onFilterGenericMotion` 穿透；`FramebufferGameActivity` 补齐 `openGame()` 生命周期门禁、双指滚轮非有限/有界步数防 ANR 与暂停/抬起 `pendingTouch`/左键清理；`EngineType.graphicsFamily()` 下沉至 `core/settings`；ONS 画质滤镜直接复用既有超分前后端，保留原有 `--sharpness` 设置与传递；`SiglusActivity` 收敛至共享 `GraphicsFilterGate`；`EngineSurfaceStartupController` 补齐 `disposed` 守卫与 `attachOverlayOnly` 探针隔离。通过 ADB 在连接设备 `Samsung SM-X710`（Android 15 / API 35、`Qualcomm Adreno (TM) 740`、`OpenGL ES 3.2 V@0676.71`、`com.tyranor.next.test` `1.73`；`libsiglus.so`、`games_bridge.cpp`、`libonsyuri.so`、`libSDL2.so` 未改动）完成三款样本短实机测试：**AVG32《Kanon》**（`640×480 → 2133×1600`，`VN-SR C16 × 2`，`90 FPS / GPU 10.4ms`）、**RealLive《Little Busters! EX》**（`800×600 → 2133×1600`，`VN-SR C16`，`51–80 FPS / GPU 6.4–10.4ms`）、**ONScripter《美少女万花镜1》**（`800×450 → 2560×1440`，`VN-SR C16`，`10→245 FPS / GPU 6.5→3.0ms`），三者均首帧揭层且触控推进正常、0 `FATAL`；`:app:assembleRelease` 未执行（无命令、结果、版本与设备记录），Release 构建未验证；**未执行场景**：UK2（设备暂无样本）、ONS 看门狗真机触发直出回退（已基于 `libSDL2.so` 反汇编与 JVM 编排测试验证）、ONS `--sharpness` + 滤镜双开实机冒烟、非 Adreno GPU 机型兼容以及长时间连续游玩。
+
+- 收敛滤镜宿主的状态机与所有权边界（2026-11-27 审计 P2/P3 修复）：新增 `FilterStartupBudget` / `FilterOutputWatchdog` 两个纯 Java 状态机，把 60s 启动最终期限与输出看门狗从 `FramebufferGameActivity` / `ONScripter` 里抽出——暂停只按**剩余**期限继续（反复前后台切换不再无限顺延最终期限），OP 播片冻结且播完重置完整窗口，看门狗区分「最近一次呈现」（逐帧宿主）与「输出面还在」（事件驱动宿主）两种判活口径，两者均可用固定时间戳在 JVM 验证；两个宿主的 `TextureView` 拆视图路径不再摘 `SurfaceTextureListener`，纹理所有权改由粘性 `leaseOwnedTexture` 标志表达（销毁回调恒返回 `!owned`），不再依赖 AOSP「detach 同步派发」这一实现细节，消除自定义转场 / 布局期移除导致的双重释放风险；`OnsGraphicsProxy.getProducerSurface(width, height, waitMs)` 的等待预算显式可传（默认 5s；ONScripter 首次索取取启动期限的 1/4 = **15s**，与 60s 启动期限「同源」指比例派生、并非同一数值，预算内重试），超时只放弃本轮返回、不再置终端失败，一次慢初始化不会再永久失去本会话滤镜；`FrameSlotPool` 的 `allocateDirect` 移到 GL worker（UI 侧只命中已分配同尺寸空闲槽，预热期间按 latest-wins 丢帧），滤镜 → 经典回退首帧的 `Bitmap` + direct `ByteBuffer` 也改为后台线程预热后再呈现，避免 UI 线程毫秒级停顿与 GC 抖动；`SiglusGraphicsProxy.detach()` 隔离租约释放异常（与 `dispose()` 对齐）；`FramebufferGameActivity.onSurfaceTextureAvailable` 在建租约失败时清空 `displayTexture`；`EngineSurfaceStartupController.onPause()/onWindowFocusChanged()` 补齐 `disposed` 守卫。app 侧把「引擎 → 滤镜族」的两处平行映射收敛为「`EngineType.graphicsFamily()`（core，供单游戏设置页投影）+ `EngineSettingsKind.graphicsFamily()`（ui，供全局设置页投影）」并新增逐引擎交叉校验测试，`EngineType.graphicsFamily()` 补 KDoc 说明 RealLive / AVG32 / UK2 → SIGLUS 的非显然约定，设置页说明文案统一为「画面超分 / Super resolution / 超解像」术语；`readOverride` 的脏 marker（`null` / 非对象 / 版本不支持 / 字段类型错误）补安全返回空覆盖的用例。**验证**：JVM 单测分两条口径——**本分支相关套件过滤运行全绿**；**全量未全绿**，`:engine:testDebugUnitTest :app:testDebugUnitTest`（本轮修复后、2026-11-28 快照）为 engine 896 例 / app 2225 例（总数，含失败），失败 18 / 25 例全部落在未改动的 `Ethornell*`、`RuffleRuntimeEnvironmentTest`、`RuntimeModuleFileImportTest`、`ArtemisVorbisRepairTest`、`Xs4ManualUrlTest`，均为 Windows 权限 / 符号链接 / NTFS 大小写环境性问题，与本轮改动无关；审计时点的修复前快照为 engine 873 / app 2220 例，两个快照不可混读，`androidTest` 两模块编译通过，三语言硬编码门禁与动效边界门禁通过，`check-lint-diff.py` 改动源码 **0 errors**；**未执行**：真机设备用例、ONS 看门狗真机触发回退、UK2 样本、非 Adreno GPU、长时间游玩。
+
+- 收口 2026-11-28 第十八轮审计的 4 项 P2 与 13 项 P3：`FrameSlotPool.warm()` 改为「锁内选槽 → 锁外 `allocateDirect` → 锁内回填」，UI 线程的 `tryAcquire` 不再等 worker 分配；经典路径缓冲预热改为「单 in-flight + 代次目标」模型，尺寸抖动不再每次新建线程，`handler.post` 被拒时闩锁自愈；两处 `EngineType` / `EngineSettingsKind` 的 `else -> null` 改为穷举剩余枚举，交叉校验测试补「有族 / 显式无族」双名单，两边同为 null 不再空过；两个宿主的 `releaseDisplayWindow` / `detachFilterViewInternal` / 代理释放出口统一 `try/catch(Throwable)` 只记日志，回退顺序改为「先拆视图再释放代理」与 ONS 对齐；看门狗 `RECENT_PRESENTATION` 分支同时要求输出面仍在，`provideProxySurface` 等待循环补 `uiResumed` 出口；双指滚轮状态机抽成纯 Java `MultiTouchWheelTracker`（`ACTION_POINTER_UP` 后剩余一指即退出滚轮态，「曾为多指」独立于「正在滚动」）；帧交接下沉为 `FramebufferGraphicsProxy.FrameMailbox`；`EngineSurfaceStartupController` 抽出 `Overlay` / `OverlayFactory` 注入点；`GraphicsFilterPipeline` 增 `needsReplan()` 包内探针；内置滤镜宿主的启动下发抽成 `GraphicsLaunchPolicy.launchedFamily` / `launchedExtras` 纯函数。`CnnPipelineTest` 的纯 Java 名单补齐两个状态机，并新增 `com/core/games` 的同类「目录扫描 + 双名单」守卫。**验证**：`engine` 聚焦 `com.core.{engine,gl,games}` 39 套件 261 例、`app` 聚焦 48 例全绿，两模块编译通过。**未执行**：真机、全量单测重跑、`jsHarness`、`cargo test`、实机滤镜路径、UK2 样本。
+
+- 收口画质滤镜 R1 审计的看门狗口径：Framebuffer 宿主健康态巡检从「10s 超时窗兼作轮询」拆出独立的 5s 低频巡检（与 ONScripter 同口径），非健康期仍按 `max(1000, 剩余窗口)` 采样，超时窗（10s）不变，断流回退时延按形态分别量化（推导口径：断流至下一巡检点才被观测到，非健康基线自观测点起算、计满完整窗口才回退）：输出面丢失（判活即刻非健康、无呈现窗前置）≈ 窗口 + 至多一次巡检间隔（约 10-15s）；呈现断流（含持续被池门拒绝、始终未呈现）须先耗尽 10s 呈现窗再加自观测点计满的完整窗口，≈ 2×窗口（约 20-25s，旧口径 20-30s，本轮修复把断流观测滞后的最坏情形收敛 5s）；ONScripter 看门狗判活恒为「输出面还在（`hasOutput()`）」：首帧前以 `hasPresented()` 是否达成判断 60s 启动期限、不按 10s 单独判死，慢首帧（10-60s 内出首帧）交由 `FilterStartupBudget` 兜底，不再被看门狗在期限前静默降级；首帧后仍以 `hasOutput()` 判活；输出面丢失（含首帧前）仍按 10s 窗口回退并由 1Hz 重挂自愈，「首帧后静止=健康」语义不变。判活与计时仍在 `FilterOutputWatchdog` 纯状态机内，JVM 用例随口径同步更新。
+
+- 加固滤镜宿主失败路径（R1 审计修复）：两个宿主的 `ArtemisPerformanceOverlay` 构造纳入与代理构造同款捕获面（`RuntimeException | LinkageError | OutOfMemoryError`），构造失败降级为无分析器，不再击穿 `onCreate` 并泄漏已建代理与容量名额；Framebuffer 经典启动的帧缓冲分配失败（OOM 闩锁）首次落入时揭开加载层（与回退路径的兜底揭层同哲学），不再永久停留在不可交互的加载层；ONScripter 回退收尾与 `onDestroy` 不再清空粘性租约标志 `leaseOwnedTexture`，对齐 Framebuffer 宿主文档化不变量（所有权由粘性标志表达、恒由纹理自身销毁回调按 identity 比较消费），消除 OEM 延迟 detach 时序下「框架 release + 租约 release」的双重释放窗口。
+
+- RealLive / AVG32 / UK2 经典触摸手势的四处边界语义收敛（修复意图，`MultiTouchWheelTracker` 类注释与用例声明）：双指滚动抬到只剩一指即退出滚轮态、剩余单指回归指针移动（基线会继续滚动）；非多指 UP 不再向引擎发送从未配对按下的悬空 `BUTTON_LEFT` false；单帧滚轮步数封顶 16（防 ANR，基线无上限）；多指指数变化后重锚锚点（基线第三指落下不重锚）。方向、步长 48px、双指轻点=右键、`wheelUsed` 抑制右键等主语义保持不变。
+
 - 修复 Web 系引擎的单游戏外部网络设置未传入宿主的问题。全局引擎设置只保存当前分类，单游戏覆盖并发更新时保留其他字段。
 - RPG Maker RGSS 同步已有配置文件的受管设置。Ruffle 共享文件冲突或 Artemis 官方内核无法更新 `system.ini` 时给出具体的启动错误。
 - 修复 RPG Maker MV 会话（TynMV-0.1 / TynMV-0.2）中，把 `info.title` 复用作章节名的插件（如 `BB_CustomSaveWindow`）导致合法存档被判成「不是本作」的问题：`DataManager.loadGame()` 可以正常读档，标题页「继续游戏」在依赖该判定时不再变灰。`DataManager.isThisGameFile` 在 Web 存档模式改为只比 `globalId`（保留原实现的字段类型前置），本地模式保持原实现；已存在的存档无需转化。Tyranor-2.3.4（v0）与 MZ 会话沿用原判定，本次未修复。
@@ -240,6 +307,9 @@
 - Bangumi 游玩状态写路径对不存在/已删除条目的 404（JSON 错误体）按「条目不存在或已删除，请重新绑定」提示（与 Hikarinagi/未萌NextMoe 同族分档），不再误报网络失败引发无效重试；NextMoe 状态回读未完成时的写入守卫命中改为明确提示并关闭选择弹窗；删除游戏后清理在等待窗口被取消时不再跳过存档同步等后续步骤（清理完整性）；抽屉摘要来源名统一取法（NextMoe 本地化名与三源同口径）。
 
 ### 新增
+
+- ONScripter 接入共用画质滤镜链：经 vendored SDL2 胶水层（`createSDLSurface` / `OnsSurface`）将逻辑舞台以 1:1 无黑边缓冲导向独立 GLES 代理线程，执行共用滤镜链并经 `TextureView` 等比呈现；视口精确映射触控、鼠标与滚轮事件，直接复用既有超分前后端并保留原有 `--sharpness` 设置与传递（不设置互斥逻辑或额外 UI；两者同开会叠加锐化，建议开启超分滤镜时关闭内置锐化；滤镜模式固定按等比视口呈现，拉伸全屏仅在经典直出或回退后生效），失败回退经典 Surface 直出路径（回退同时揭开加载层并把触点归一化分母写回物理窗口尺寸；滤镜模式另有 60s 启动期限且在 OP 视频期间顺延，超时同样先回退）。`libonsyuri.so` / `libSDL2.so` 保持不变；已通过 ADB 在连接设备 `Samsung SM-X710`（Android 15 / API 35，Qualcomm Adreno 740 / OpenGL ES 3.2 V@0676.71，`com.tyranor.next.test` `1.73`）完成 **ONScripter《美少女万花镜1》**短实机冒烟（该记录采集于审查修复之前，仅作历史实机参考），`:app:assembleRelease` 未执行（无命令、结果、版本与设备记录），Release 构建未验证，**未执行场景**：ONS 看门狗真机触发直出回退、ONS `--sharpness` + 滤镜双开实机冒烟、非 Adreno GPU 机型兼容及长时间连续游玩（详细记录与样本数据见上方 `### 修复`）。
+- RealLive / AVG32 / UK2 接入共用画质滤镜链：三者与 Siglus 共用同一 `libsiglus.so` 运行库，走 CPU 帧缓冲 ABI（Siglus 走 wgpu 舞台），滤镜设置与单游戏覆盖沿用 Siglus 的 `GraphicsFamily.SIGLUS`，不另立偏好键（设置页说明已同步告知共用关系）。启动请求携带有效滤镜链时经独立 GLES 线程上传 CPU 帧并执行滤镜链，`TextureView` 呈现，性能分析器可用；终端失败或开始产帧后输出仍未接通自动回退经典 Bitmap 呈现，`libsiglus.so` 与 `games_bridge.cpp` 保持不变；已通过 ADB 在连接设备 `Samsung SM-X710`（Android 15 / API 35，Qualcomm Adreno 740 / OpenGL ES 3.2 V@0676.71，`com.tyranor.next.test` `1.73`）完成 **AVG32《Kanon》**与 **RealLive《Little Busters! EX》**两款短实机冒烟（该记录采集于审查修复之前，仅作历史实机参考），`:app:assembleRelease` 未执行（无命令、结果、版本与设备记录），Release 构建未验证，**未执行场景**：UK2（设备暂无样本）、非 Adreno GPU 机型兼容及长时间连续游玩（详细记录与样本数据见上方 `### 修复`）。
 
 - 应用设置 → 外观新增「背景图片」：可选取本地图片作为整体背景，透明度与模糊强度可调；背景图位于主题色粒子之下，由进程级缓存统一持有，进入任何页面不会先空后闪。解码按屏幕长边采样，并把字节预算限制为进程堆的 1/8（16–64MiB）；EXIF 旋转 / 镜像时源图预算减半覆盖临时副本；换图与内存紧张时释放旧位图，系统回收内存（RUNNING_LOW 仅后台 / CRITICAL / COMPLETE）后图层自动重新解码。
 - 设置页新增「隐私设置」（默认全部关闭）：安全屏幕（主界面、二级页与所有独立弹窗 / 抽屉 / 侧栏 / 下拉同步 FLAG_SECURE，最近任务卡片、切换器抓帧与系统截屏全部由系统置空 / 拦截；开启后首次直接从应用内上滑进入切换器时卡片可能仍是开启前的旧快照，任务隐过一次后置空）、隐藏通知内容（更新通知在锁屏不显示）与应用锁（图案 + 设备凭据快捷解锁；仅覆盖启动器界面，游戏运行画面与桌面快捷方式直接拉起游戏不在范围）。应用锁采用进程级口径：退后台或熄屏计时 + 冷启动强制解锁，延迟档立即/1/5/15 分钟（默认立即，任何退后台都锁；选 1 分钟以上可避开路径选择器等系统界面往返）。图案凭据经 Keystore 加密存储，凭据三态在 IO 线程读取并缓存，主线程不做 Keystore 解密；换机 / 备份恢复只带回开关、凭据不在备份范围，冷启动检测到「开关开、凭据不存在」会回写关闭；凭据持续不可读时锁门内提供「清除应用锁」的恢复入口（连续 3 次读取失败 + 二次确认）；锁定生效时已打开的独立窗口（封面搜索、快捷方式裁剪、归档进度等）会强制收起。为此 MainActivity 与全部二级页宿主升级为 FragmentActivity；启动窗口主题改为透明状态栏，最近任务占位卡不再出现深灰条。
@@ -352,6 +422,8 @@
 - 引擎设置入口迁移：移除设置页的「引擎设置」入口与独立的引擎设置入口页；引擎页各引擎条目弹窗底部新增「全局引擎设置」长按钮，直接进入对应引擎族的全局设置页。
 
 - 设置页「游戏目录」弹窗改为底部抽屉：移除「完成」按钮，仅通过遮罩/返回键关闭；「输入路径」「添加目录」改为抽屉底部两个长按钮，目录列表随添加/删除即时刷新；目录条目左侧改用机器图标，右侧删除改为图标按钮（复用游戏长按操作弹窗的删除图标）。
+
+- RealLive / AVG32 / UK2 宿主的帧循环遵循前台门禁（与 Siglus 宿主一致）：暂停态（含分屏 paused-but-visible）不启动、不推进帧循环，画面冻结，回前台后恢复；避免后台持续推进引擎白耗 CPU，常规前后台切换行为不变。
 
 ### 移除
 

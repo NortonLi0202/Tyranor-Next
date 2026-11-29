@@ -297,6 +297,19 @@ class GameOverridePartitionsTest {
         assertEquals(PerGameSettingsStore.F_RPG_SAVE_INTEROP, GameOverridePartitions.KEY_RPG_SAVE_INTEROP)
         assertEquals(PerGameSettingsStore.F_RPG_MV_VERSION, GameOverridePartitions.KEY_RPG_MV_VERSION)
         assertEquals(PerGameSettingsStore.F_RPG_MZ_VERSION, GameOverridePartitions.KEY_RPG_MZ_VERSION)
+        // MZ v0.2 专有键：除了三处字面量一致，还必须真的进 TYRANO_KEYS 分区，
+        // 否则覆盖值只能靠「未识别键兜底归入 tyrano」的 else 路径蒙混，
+        // 未来收紧分区时会静默丢失。
+        assertEquals(PerGameSettingsStore.F_RPG_EFFEKSEER_MODE, GameOverridePartitions.KEY_RPG_EFFEKSEER_MODE)
+        assertEquals(PerGameSettingsStore.F_RPG_AUDIO_STREAMING, GameOverridePartitions.KEY_RPG_AUDIO_STREAMING)
+        assertTrue(
+            "KEY_RPG_EFFEKSEER_MODE 必须显式登记在 TYRANO_KEYS",
+            GameOverridePartitions.KEY_RPG_EFFEKSEER_MODE in GameOverridePartitions.TYRANO_KEYS,
+        )
+        assertTrue(
+            "KEY_RPG_AUDIO_STREAMING 必须显式登记在 TYRANO_KEYS",
+            GameOverridePartitions.KEY_RPG_AUDIO_STREAMING in GameOverridePartitions.TYRANO_KEYS,
+        )
         // 输入重映射键：app 分区常量 ↔ settings 常量 ↔ engine InputConfigStore 常量三处锚定
         assertEquals(PerGameSettingsStore.F_INPUT_PAD_ENABLED, GameOverridePartitions.KEY_INPUT_PAD_ENABLED)
         assertEquals(PerGameSettingsStore.F_INPUT_GAMEPAD_ENABLED, GameOverridePartitions.KEY_INPUT_GAMEPAD_ENABLED)
@@ -440,6 +453,16 @@ class GameOverridePartitionsTest {
             GameOverridePartitions.KEY_RENPY_LESS_UPDATES to PerGameSettingsStore.F_RENPY_LESS_UPDATES,
             GameOverridePartitions.KEY_RENPY_DONT_USE_GL2 to PerGameSettingsStore.F_RENPY_DONT_USE_GL2,
             GameOverridePartitions.KEY_RENPY_RECOMPILE to PerGameSettingsStore.F_RENPY_RECOMPILE,
+            GameOverridePartitions.KEY_RENPY86_HW_VIDEO to PerGameSettingsStore.F_RENPY86_HW_VIDEO,
+            GameOverridePartitions.KEY_RENPY86_AUTOSAVE to PerGameSettingsStore.F_RENPY86_AUTOSAVE,
+            GameOverridePartitions.KEY_RENPY86_PHONE_SMALL_VARIANT to PerGameSettingsStore.F_RENPY86_PHONE_SMALL_VARIANT,
+            GameOverridePartitions.KEY_RENPY86_VSYNC to PerGameSettingsStore.F_RENPY86_VSYNC,
+            GameOverridePartitions.KEY_RENPY86_LESS_MEMORY to PerGameSettingsStore.F_RENPY86_LESS_MEMORY,
+            GameOverridePartitions.KEY_RENPY86_LESS_UPDATES to PerGameSettingsStore.F_RENPY86_LESS_UPDATES,
+            GameOverridePartitions.KEY_RENPY86_RECOMPILE to PerGameSettingsStore.F_RENPY86_RECOMPILE,
+            GameOverridePartitions.KEY_RENPY86_VIRTUAL_KEYS to PerGameSettingsStore.F_RENPY86_VIRTUAL_KEYS,
+            GameOverridePartitions.KEY_RENPY86_GAMEPAD to PerGameSettingsStore.F_RENPY86_GAMEPAD,
+            GameOverridePartitions.KEY_RENPY86_UPDATE_CHECK to PerGameSettingsStore.F_RENPY86_UPDATE_CHECK,
         )
         val blob = JSONObject()
         pairs.forEach { (partitionKey, perGameKey) ->
@@ -560,6 +583,7 @@ class GameOverridePartitionsTest {
         assertTrue(JSONObject(row.krJson!!).has(GraphicsFamily.KR.overrideKey))
         assertTrue(JSONObject(row.artemisJson!!).has(GraphicsFamily.ARTEMIS.overrideKey))
         assertTrue(JSONObject(row.tyranoJson!!).has(GraphicsFamily.SIGLUS.overrideKey))
+        assertTrue(JSONObject(row.onsJson!!).has(GraphicsFamily.ONS.overrideKey))
         val restored = GameOverridePartitions.assemble(row)
         assertEquals("soft_l", restored.getString("anime4k_mode"))
         assertTrue(restored.getBoolean("art_graphics_monitor"))
@@ -574,6 +598,10 @@ class GameOverridePartitionsTest {
         assertEquals(GraphicsFamily.KR.overrideKey, GameOverridePartitions.KEY_KR_GRAPHICS)
         assertEquals(GraphicsFamily.ARTEMIS.overrideKey, GameOverridePartitions.KEY_ART_GRAPHICS)
         assertEquals(GraphicsFamily.SIGLUS.overrideKey, GameOverridePartitions.KEY_SIGLUS_GRAPHICS)
+        assertEquals(GraphicsFamily.ONS.overrideKey, GameOverridePartitions.KEY_ONS_GRAPHICS)
+        // RealLive / AVG32 / UK2 与 Siglus 共用 tyrano 分区里的同一覆盖键，不新增分区。
+        assertTrue(GameOverridePartitions.KEY_SIGLUS_GRAPHICS in GameOverridePartitions.TYRANO_KEYS)
+        assertTrue(GameOverridePartitions.KEY_ONS_GRAPHICS in GameOverridePartitions.ONS_KEYS)
     }
 
     @Test fun legacyKrModeHasAnOwnedPartitionAndFamilyMarkerFreezesInheritance() {

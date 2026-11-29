@@ -23,6 +23,7 @@
 - [System4（xsystem4）内置引擎接入方案](System4-xsystem4-引擎接入方案.md)
 - [krkrsdl3 引擎壳配置能力清单与 TyranorNext 完善方案](krkrsdl3-engine-config-plan.md)
 - [Ren’Py 8.5.3 外置模块接入分析](renpy-8.5.3-module-analysis.md)
+- Ren’Py 8.6 运行时的接入边界见 [SPEC 第 4 节](../SPEC.md)
 - [外置 APK 引擎模块接入方案](外置APK引擎模块接入方案.md)
 - [外置 Ren'Py 模块配置接入引擎设置清单计划](外置RenPy模块配置接入引擎设置清单计划.md)
 - [外置 RPGM 模块配置接入引擎设置清单计划](外置RPGM模块配置接入引擎设置清单计划.md)
@@ -49,6 +50,7 @@
 - [高级玻璃外观风格计划方案（含「玻璃 → 复古玻璃」更名）](高级玻璃外观风格计划方案.md)
 - [滤镜纹理方向接口](graphics-filter-coordinates.md)
 - [共用画质滤镜链](graphics-filters.md)
+- [画质滤镜 hook 维护与接入评估](画质滤镜hook维护与接入评估.md)
 - [Kirikiroid2（含已移除 1.2.6 历史记录）与 krkrsdl3 的画质滤镜接入](krkr-local-raw-filters.md)
 - [VN-SR 滤镜集](vnsr-filters.md)
 
@@ -60,6 +62,9 @@
 ## 工具与构建
 
 - [RPG Maker MV/MZ 游戏修改器实施方案](RPGMaker修改器实施方案.md)
+- [RPG Maker MZ 运行时移植实施方案（TynMZ-0.2）](RPGMaker-MZ-移植实施方案.md)
+- [RPG Maker MZ 移植评估（TynMV-0.2 → MZ 可行性）](RPGMaker-MZ-移植评估.md)
+- [RPG Maker MZ 移植方案审阅意见（评估 + 实施两文档的代码核对）](RPGMaker-MZ-移植方案审阅意见.md)
 - [XP3 拆封包功能方案（解包 / 封包独立工具页）](XP3拆封包功能方案.md)
 - [Native Plugin Release Hardening Plan](native-plugin-release-hardening-plan.md)
 

@@ -475,8 +475,15 @@ internal class ShelfPageAdjustmentGuard(
     }
 }
 
-private fun PagerState.currentShelfPageKey(): String? =
-    layoutInfo.visiblePagesInfo.firstOrNull { it.index == currentPage }?.key as? String
+private fun PagerState.currentShelfPageKey(): String? {
+    val page = currentPage
+    val visible = layoutInfo.visiblePagesInfo
+    for (index in visible.indices) {
+        val info = visible[index]
+        if (info.index == page) return info.key as? String
+    }
+    return null
+}
 
 private fun PagerState.isShelfPageCentered(page: Int, uri: String): Boolean =
     currentPage == page && currentPageOffsetFraction == 0f && !isScrollInProgress &&
@@ -837,7 +844,7 @@ private fun ShelfBox(
         DisposableEffect(catalog, game.uri) { onDispose { catalog.forget(game.uri) } }
     }
     // 抽出来的那一盒按它在屏幕上的实际像素换高清档（书脊和远处的盒子用网格档就够了）：同一时间只有当前那一盒多解一张
-    val isHero by remember(pagerState, page) { derivedStateOf { pagerState.currentPage == page } }
+    val isHero by remember(pagerState, page) { derivedStateOf(structuralEqualityPolicy()) { pagerState.currentPage == page } }
     val heroCover by key(game.coverUri) { rememberCoverBitmap(game.coverUri.takeIf { isHero }, dims.heroTier) }
     val faceCover = cover ?: heroCover
     // 删除消散：与其他卡片风格一致，期间触摸由 dissolve 吞掉
@@ -858,7 +865,7 @@ private fun ShelfBox(
     val fog = ShelfFog
     // 活跃局部区隔离：离开正中 > 2.0 本的书脊共用夹断偏移，滑动途中不触发宽度重测与倒影/姿态重录
     val localOffset = remember(pagerState, page) {
-        derivedStateOf {
+        derivedStateOf(structuralEqualityPolicy()) {
             val o = page - pagerState.pagePosition()
             when {
                 o > SHELF_ACTIVE_ZONE -> SHELF_ACTIVE_ZONE_CLAMP
@@ -868,7 +875,7 @@ private fun ShelfBox(
         }
     }
     val visibleWidthPx = remember(pagerState, page, geometry) {
-        derivedStateOf {
+        derivedStateOf(structuralEqualityPolicy()) {
             val off = localOffset.value
             val turn = if (abs(off) >= 1f) geometry.maxTurn else abs(geometry.yaw(off))
             geometry.visibleWidth(turn).roundToInt().coerceAtLeast(1)
@@ -876,7 +883,7 @@ private fun ShelfBox(
     }
     // 正面此刻转得多侧：只在换档时才让封面重画（见 shelfCoverMipLevel）
     val mipLevel = remember(pagerState, page, geometry) {
-        derivedStateOf { shelfCoverMipLevel(geometry.yaw(localOffset.value)) }
+        derivedStateOf(structuralEqualityPolicy()) { shelfCoverMipLevel(geometry.yaw(localOffset.value)) }
     }
     val flatRail = rail.isFlat
     Box(
@@ -2254,12 +2261,13 @@ internal fun shelfBackdropBlendSample(
     hasNext: Boolean,
 ): ShelfBackdropBlendSample {
     val fraction = shelfBackdropFraction(position, composedBase, hasNext)
-    val mode = when {
-        !hasNext || fraction <= BACKDROP_STATIC_THRESHOLD -> ShelfBackdropDrawMode.BaseStatic
-        fraction >= 1f - BACKDROP_STATIC_THRESHOLD -> ShelfBackdropDrawMode.NextStatic
-        else -> ShelfBackdropDrawMode.Blend
-    }
-    return ShelfBackdropBlendSample(mode = mode, fraction = fraction)
+    return ShelfBackdropBlendSample(mode = shelfBackdropDrawMode(fraction, hasNext), fraction = fraction)
+}
+
+private fun shelfBackdropDrawMode(fraction: Float, hasNext: Boolean): ShelfBackdropDrawMode = when {
+    !hasNext || fraction <= BACKDROP_STATIC_THRESHOLD -> ShelfBackdropDrawMode.BaseStatic
+    fraction >= 1f - BACKDROP_STATIC_THRESHOLD -> ShelfBackdropDrawMode.NextStatic
+    else -> ShelfBackdropDrawMode.Blend
 }
 
 /**
@@ -2280,7 +2288,7 @@ private fun ShelfBackdrop(
     val gameCount = games.size
     // 只在跨过整本时重组（换一对相邻的色晕）；混合比例在绘制/图层阶段读取，滑动途中不重组
     val baseState = remember(pagerState, gameCount) {
-        derivedStateOf { shelfBackdropBaseIndex(pagerState.pagePosition(), gameCount) }
+        derivedStateOf(structuralEqualityPolicy()) { shelfBackdropBaseIndex(pagerState.pagePosition(), gameCount) }
     }
     // 必须按值快照到本次组合的 Int，不能把 State 委托直接捕获进 draw/layer 闭包：
     // 否则布局阶段跨过整页但尚未重组的那一帧，base 会先跳 +1 而 baseBmp/nextBmp 还是旧一对，
@@ -2325,15 +2333,15 @@ private fun ShelfBackdrop(
                     onDrawBehind {
                         if (baseBmp.isRecycled) return@onDrawBehind
                         val validNext = nextBmp?.takeUnless { it.isRecycled }
-                        val sample = shelfBackdropBlendSample(
+                        val fraction = shelfBackdropFraction(
                             position = pagerState.pagePosition(),
                             composedBase = base,
                             hasNext = validNext != null,
                         )
-                        val drawBmp = when (sample.mode) {
+                        val drawBmp = when (shelfBackdropDrawMode(fraction, validNext != null)) {
                             ShelfBackdropDrawMode.BaseStatic -> ring.staticBitmap(baseBmp, maskAlpha, width, height)
                             ShelfBackdropDrawMode.NextStatic -> ring.staticBitmap(validNext ?: baseBmp, maskAlpha, width, height)
-                            ShelfBackdropDrawMode.Blend -> ring.blendedBitmap(baseBmp, validNext ?: baseBmp, sample.fraction, maskAlpha, width, height)
+                            ShelfBackdropDrawMode.Blend -> ring.blendedBitmap(baseBmp, validNext ?: baseBmp, fraction, maskAlpha, width, height)
                         }
                         drawContext.canvas.nativeCanvas.drawBitmap(drawBmp, null, dstRect, paint)
                     }
@@ -2408,6 +2416,7 @@ private class BackdropRingBuffer(private val w: Int, private val h: Int) {
     private var cachedB: Bitmap? = null
     private var cachedBW = -1f
     private var cachedBH = -1f
+    private var lastBlendWeight = -1
     private var lastStaticBmp: Bitmap? = null
     private var lastStaticW = -1f
     private var lastStaticH = -1f
@@ -2459,6 +2468,7 @@ private class BackdropRingBuffer(private val w: Int, private val h: Int) {
     }
 
     fun staticBitmap(src: Bitmap, maskAlpha: IntArray, dstW: Float, dstH: Float): Bitmap {
+        lastBlendWeight = -1
         if (lastStaticBmp === src && lastStaticW == dstW && lastStaticH == dstH) {
             return bitmaps[slotIdx]
         }
@@ -2492,19 +2502,23 @@ private class BackdropRingBuffer(private val w: Int, private val h: Int) {
 
     fun blendedBitmap(a: Bitmap, b: Bitmap, fraction: Float, maskAlpha: IntArray, dstW: Float, dstH: Float): Bitmap {
         lastStaticBmp = null
-        if (cachedA !== a || cachedAW != dstW || cachedAH != dstH) {
+        val sameA = cachedA === a && cachedAW == dstW && cachedAH == dstH
+        val sameB = cachedB === b && cachedBW == dstW && cachedBH == dstH
+        val weight = (fraction * 256f).roundToInt().coerceIn(0, 256)
+        if (sameA && sameB && weight == lastBlendWeight) return bitmaps[slotIdx]
+        lastBlendWeight = weight
+        if (!sameA) {
             sampleCrop(a, bufA, dstW, dstH)
             cachedA = a
             cachedAW = dstW
             cachedAH = dstH
         }
-        if (cachedB !== b || cachedBW != dstW || cachedBH != dstH) {
+        if (!sameB) {
             sampleCrop(b, bufB, dstW, dstH)
             cachedB = b
             cachedBW = dstW
             cachedBH = dstH
         }
-        val weight = (fraction * 256f).roundToInt().coerceIn(0, 256)
         val inv = 256 - weight
         for (y in 0 until h) {
             val aShift = maskAlpha[y] shl 24
@@ -2996,9 +3010,8 @@ private fun ShelfScrubber(
     val glide = rememberShelfGlide(pagerState)
     val interactive = isInteractive()
     val canSeek by rememberUpdatedState(isInteractive)
-    // 旋钮一动轨道就跟着 Q 弹：单协程连续驱动弹簧，滑动期间零协程取消与重建
     LaunchedEffect(pagerState, knobSeek, scrubberMotion, count) {
-        scrubberMotion.trackKnob(pagerState, knobSeek, count)
+        scrubberMotion.animateRail(pagerState, knobSeek, count)
     }
     val scrubChannel = remember(pagerState) { Channel<Float>(Channel.CONFLATED) }
     LaunchedEffect(pagerState, scrubChannel) {
@@ -3050,9 +3063,11 @@ private fun ShelfScrubber(
                         val booksPerPx = (count - 1) / (width - 2f * inset).coerceAtLeast(1f)
                         var last = pagerState.pagePosition().roundToInt()
                         var target = pagerState.pagePosition()
-                        fun seekTo(rawPosition: Float) {
+                        fun seekTo(rawPosition: Float, dtSeconds: Float) {
                             val lastIndex = (count - 1).toFloat().coerceAtLeast(0f)
+                            val previous = target
                             target = rawPosition.coerceIn(0f, lastIndex)
+                            scrubberMotion.onRailDrag(target - previous, count, dtSeconds)
                             val overPx = (rawPosition - target) / booksPerPx.coerceAtLeast(1e-6f)
                             scrubberMotion.onEdgeOverpull(overPx, overpullLimit)
                             val nearest = target.roundToInt()
@@ -3083,7 +3098,7 @@ private fun ShelfScrubber(
                             val drag = awaitShelfTrackTapOrDrag(down) ?: return@awaitEachGesture
                             if (!canSeek()) return@awaitEachGesture
                             if (!drag.pressed) {
-                                // 轻点轨道：只在这一下震一次，旋钮带着 Q 弹果冻拉伸飞到手指下，书架跟着翻到那一本
+                                // 轻点轨道：只在这一下震一次，旋钮随书架连续滑到目标
                                 val tapped = shelfRulerPosition(down.position.x, count, width, inset).roundToInt()
                                 scrubberMotion.onTapSeek()
                                 MotionHaptics.perform(MotionHaptics.Kind.Tick)
@@ -3093,7 +3108,10 @@ private fun ShelfScrubber(
                             knobSeek.cancel()
                             scrubberMotion.onDragStart()
                             scrubbing = true
-                            seekTo(shelfRulerPosition(drag.position.x, count, width, inset))
+                            seekTo(
+                                shelfRulerPosition(drag.position.x, count, width, inset),
+                                (drag.uptimeMillis - down.uptimeMillis) / 1000f,
+                            )
                             anchorX = drag.position.x
                             anchorPosition = target
                             lastX = drag.position.x
@@ -3114,7 +3132,7 @@ private fun ShelfScrubber(
                                     anchorX = change.position.x
                                     anchorPosition = target
                                 }
-                                seekTo(anchorPosition + (change.position.x - anchorX) * booksPerPx * speed)
+                                seekTo(anchorPosition + (change.position.x - anchorX) * booksPerPx * speed, dt)
                                 scrubberMotion.onDragMotion(dx, dt, density)
                                 change.consume()
                             }

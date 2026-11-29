@@ -62,6 +62,7 @@ import com.tyranor.next.core.game.save.GameSaveManager
 import com.tyranor.next.core.settings.GraphicsCapabilities
 import com.tyranor.next.core.settings.GraphicsFamily
 import com.tyranor.next.core.settings.GraphicsOverride
+import com.tyranor.next.core.settings.graphicsFamily
 import com.tyranor.next.core.input.InputRemapRepository
 import com.tyranor.next.core.settings.EngineSettingsStore
 import com.tyranor.next.core.settings.EffectiveEngineSettings
@@ -70,6 +71,7 @@ import com.tyranor.next.core.settings.ShiinaRioSettings
 import com.tyranor.next.core.game.scan.ImpactoGameCatalog
 import com.tyranor.next.core.settings.EasyRpgOverride
 import com.tyranor.next.core.settings.ImpactoOverride
+import com.tyranor.next.core.settings.RenPy86Override
 import com.tyranor.next.core.settings.RenPyOverride
 import com.tyranor.next.core.settings.RpgMakerOverride
 import com.tyranor.next.core.settings.RuffleOverride
@@ -261,6 +263,10 @@ private fun PerGameSettingsView(
         mutableStateOf(PerGameSettingsStore.toRenPyOverride(PerGameSettingsStore.load(ctx, gid)))
     }
     val renpy = renpyOverride ?: RenPyOverride()
+    var renpy86Override by remember(gid) {
+        mutableStateOf(PerGameSettingsStore.toRenPy86Override(PerGameSettingsStore.load(ctx, gid)))
+    }
+    val renpy86 = renpy86Override ?: RenPy86Override()
     var ruffleOverride by remember(gid) {
         mutableStateOf(
             if (game.engine == EngineType.RUFFLE) {
@@ -329,6 +335,13 @@ private fun PerGameSettingsView(
     }
     var rpgMvVersion by remember { mutableStateOf(PerGameSettingsStore.getStr(ctx, gid, PerGameSettingsStore.F_RPG_MV_VERSION)) }
     var rpgMzVersion by remember { mutableStateOf(PerGameSettingsStore.getStr(ctx, gid, PerGameSettingsStore.F_RPG_MZ_VERSION)) }
+    // MZ（TynMZ-0.2）专有覆盖：null = 跟随全局
+    var rpgEffekseerMode by remember {
+        mutableStateOf(PerGameSettingsStore.getStr(ctx, gid, PerGameSettingsStore.F_RPG_EFFEKSEER_MODE))
+    }
+    var rpgAudioStreaming by remember {
+        mutableStateOf(PerGameSettingsStore.getBool(ctx, gid, PerGameSettingsStore.F_RPG_AUDIO_STREAMING))
+    }
     // 输入重映射：虚拟按键 / 手柄映射（null=跟随全局）
     var inputPadEnabled by remember {
         mutableStateOf(PerGameSettingsStore.getBool(ctx, gid, PerGameSettingsStore.F_INPUT_PAD_ENABLED))
@@ -538,6 +551,8 @@ private fun PerGameSettingsView(
     val globalRpgSaveInterop = EngineSettingsStore.isRpgSaveInterop(ctx)
     val globalRpgMvVersion = EngineSettingsStore.getRpgMvEngineVersion(ctx)
     val globalRpgMzVersion = EngineSettingsStore.getRpgMzEngineVersion(ctx)
+    val globalRpgEffekseerMode = EngineSettingsStore.getRpgEffekseerMode(ctx)
+    val globalRpgAudioStreaming = EngineSettingsStore.isRpgAudioStreaming(ctx)
     val globalRenpyVersion = EngineSettingsStore.getRenpyVersion(ctx)
     val globalSiglusLanguage = EngineSettingsStore.getSiglusLanguage(ctx)
     val globalFbNls = EngineSettingsStore.getFbNls(ctx)
@@ -592,6 +607,8 @@ private fun PerGameSettingsView(
     val winlatorTimezoneMap = winlatorTimezoneOptionsMap()
     val winlatorBox64PresetMap = winlatorBox64PresetOptionsMap()
     val globalRenpy = remember { EngineSettingsStore.loadRenPy(ctx) }
+    val globalRenpy86 = remember { EngineSettingsStore.loadRenPy86(ctx) }
+    val renpy86TriStateMap = renpy86TriStateOptionsMap()
     val globalRuffle = remember { EngineSettingsStore.loadRuffle(ctx) }
     val globalImpacto = remember { EngineSettingsStore.loadImpacto(ctx) }
     val globalEasyRpg = remember { EngineSettingsStore.loadEasyRpg(ctx) }
@@ -669,6 +686,7 @@ private fun PerGameSettingsView(
     fun save() {
         if (game.engine == EngineType.RENPY) {
             PerGameSettingsStore.setRenPyOverrides(ctx, gid, renpyVersion, renpy)
+            PerGameSettingsStore.setRenPy86Overrides(ctx, gid, renpy86)
             return
         }
         if (systemNnn) {
@@ -793,6 +811,9 @@ private fun PerGameSettingsView(
         )
         PerGameSettingsStore.setStr(ctx, gid, PerGameSettingsStore.F_RPG_MV_VERSION, rpgMvVersion)
         PerGameSettingsStore.setStr(ctx, gid, PerGameSettingsStore.F_RPG_MZ_VERSION, rpgMzVersion)
+        // MZ 专有覆盖：空串 / null 由 setStr 写成 JSON null，即「跟随全局」
+        PerGameSettingsStore.setStr(ctx, gid, PerGameSettingsStore.F_RPG_EFFEKSEER_MODE, rpgEffekseerMode)
+        PerGameSettingsStore.setBool(ctx, gid, PerGameSettingsStore.F_RPG_AUDIO_STREAMING, rpgAudioStreaming)
         PerGameSettingsStore.setBool(ctx, gid, PerGameSettingsStore.F_INPUT_PAD_ENABLED, inputPadEnabled)
         PerGameSettingsStore.setBool(ctx, gid, PerGameSettingsStore.F_INPUT_GAMEPAD_ENABLED, inputGamepadEnabled)
         // 按键方案覆盖只在用户真的改过这一行时落盘（脏标记）。无条件写会把本页的过期快照
@@ -1225,7 +1246,8 @@ private fun PerGameSettingsView(
                         }
                     }
                     }
-                    EngineType.RENPY -> item {
+                    EngineType.RENPY -> {
+                    item {
                         SectionCard("Ren'Py") {
                             OverrideChoice(stringResource(R.string.engine_settings_engine_version), renpyVersionMap, globalRenpyVersion, renpyVersion) { renpyVersion = it }
                             OverrideSwitch(stringResource(R.string.engine_settings_renpy_hw_video), globalRenpy.hwVideo, renpy.hwVideo) {
@@ -1262,6 +1284,53 @@ private fun PerGameSettingsView(
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                             )
                         }
+                    }
+                    item {
+                        SectionCard(stringResource(R.string.engine_settings_renpy86_card)) {
+                            OverrideChoice(
+                                stringResource(R.string.engine_settings_renpy_hw_video),
+                                renpy86TriStateMap,
+                                globalRenpy86.hwVideo,
+                                renpy86.hwVideo,
+                            ) { renpy86Override = renpy86.copy(hwVideo = it) }
+                            OverrideSwitch(stringResource(R.string.engine_settings_renpy_vsync), globalRenpy86.vsync, renpy86.vsync) {
+                                renpy86Override = renpy86.copy(vsync = it)
+                            }
+                            OverrideSwitch(stringResource(R.string.engine_settings_renpy_less_memory), globalRenpy86.lessMemory, renpy86.lessMemory) {
+                                renpy86Override = renpy86.copy(lessMemory = it)
+                            }
+                            OverrideSwitch(stringResource(R.string.engine_settings_renpy86_less_updates), globalRenpy86.lessUpdates, renpy86.lessUpdates) {
+                                renpy86Override = renpy86.copy(lessUpdates = it)
+                            }
+                            OverrideSwitch(stringResource(R.string.engine_settings_renpy_phone_small_variant), globalRenpy86.phoneSmallVariant, renpy86.phoneSmallVariant) {
+                                renpy86Override = renpy86.copy(phoneSmallVariant = it)
+                            }
+                            OverrideChoice(
+                                stringResource(R.string.engine_settings_renpy_autosave),
+                                renpy86TriStateMap,
+                                globalRenpy86.autosave,
+                                renpy86.autosave,
+                            ) { renpy86Override = renpy86.copy(autosave = it) }
+                            OverrideSwitch(stringResource(R.string.engine_settings_renpy_recompile), globalRenpy86.recompile, renpy86.recompile) {
+                                renpy86Override = renpy86.copy(recompile = it)
+                            }
+                            OverrideSwitch(stringResource(R.string.engine_settings_renpy86_virtual_keys), globalRenpy86.virtualKeys, renpy86.virtualKeys) {
+                                renpy86Override = renpy86.copy(virtualKeys = it)
+                            }
+                            OverrideSwitch(stringResource(R.string.engine_settings_renpy86_gamepad), globalRenpy86.gamepad, renpy86.gamepad) {
+                                renpy86Override = renpy86.copy(gamepad = it)
+                            }
+                            OverrideSwitch(stringResource(R.string.engine_settings_renpy86_update_check), globalRenpy86.updateCheck, renpy86.updateCheck) {
+                                renpy86Override = renpy86.copy(updateCheck = it)
+                            }
+                            Text(
+                                stringResource(R.string.engine_settings_renpy86_description),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                            )
+                        }
+                    }
                     }
                     EngineType.RUFFLE -> item {
                         SectionCard(stringResource(R.string.engine_settings_ruffle_title)) {
@@ -1638,6 +1707,10 @@ private fun PerGameSettingsView(
                         val versionMap = if (isMv) rpgMvVersionOptionsMap() else rpgMzVersionOptionsMap()
                         val globalVersion = if (isMv) globalRpgMvVersion else globalRpgMzVersion
                         val overrideVersion = if (isMv) rpgMvVersion else rpgMzVersion
+                        // MZ 专有行的可见性按**生效**版本判：覆盖为 null 时跟随全局，
+                        // 只判断 raw override 会让「全局 v2、本游戏没设覆盖」的游戏看不到
+                        // 这两行——而它实际上就是按 v2 启动、这两项也确实生效。
+                        val effectiveVersion = overrideVersion ?: globalVersion
                         SectionCard(game.engine.displayName) {
                             OverrideChoice(stringResource(R.string.engine_settings_engine_version), versionMap, globalVersion, overrideVersion) { v ->
                                 if (isMv) rpgMvVersion = v else rpgMzVersion = v
@@ -1647,6 +1720,21 @@ private fun PerGameSettingsView(
                             OverrideSwitch(stringResource(R.string.engine_settings_game_modifier), globalRpgMakerMod, rpgMakerMod) { rpgMakerMod = it }
                             OverrideSwitch(stringResource(R.string.engine_settings_legacy_renderer), globalRpgLegacyRenderer, rpgLegacyRenderer) { rpgLegacyRenderer = it }
                             OverrideSwitch(stringResource(R.string.engine_settings_save_interop), globalRpgSaveInterop, rpgSaveInterop) { rpgSaveInterop = it }
+                            // TynMZ-0.2 专有：只有 MZ v2 会话读这两项（MV 的三条链路
+                            // 不看它们），所以只在选中 v2 时出现，避免对着 v0 调半天没反应。
+                            if (!isMv && effectiveVersion == EngineSettingsStore.RPG_MZ_V2) {
+                                OverrideChoice(
+                                    stringResource(R.string.engine_settings_rpg_effekseer_mode),
+                                    rpgEffekseerModeOptions().toMap(),
+                                    globalRpgEffekseerMode,
+                                    rpgEffekseerMode,
+                                ) { rpgEffekseerMode = it }
+                                OverrideSwitch(
+                                    stringResource(R.string.engine_settings_rpg_audio_streaming),
+                                    globalRpgAudioStreaming,
+                                    rpgAudioStreaming,
+                                ) { rpgAudioStreaming = it }
+                            }
                             // 输入重映射：虚拟按键 + 手柄映射（逐游戏跟随全局或单独开关）
                             OverrideSwitch(
                                 stringResource(R.string.engine_settings_input_pad_title),

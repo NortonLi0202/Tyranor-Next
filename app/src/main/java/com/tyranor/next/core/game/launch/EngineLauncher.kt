@@ -8,7 +8,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.Settings
 import android.util.Log
@@ -81,8 +80,10 @@ import com.tyranor.next.core.game.save.sync.SaveSyncError
 import com.tyranor.next.core.game.save.sync.withSaveSyncLaunchAdmission
 import com.tyranor.next.core.game.scan.EngineScanner
 import com.tyranor.next.core.game.storage.GameLibraryFacade
+import com.tyranor.next.core.game.storage.AllFilesAccess
 import com.tyranor.next.core.game.storage.EngineDetectionRepository
 import com.tyranor.next.core.game.scan.GameDirFingerprint
+import com.tyranor.next.core.game.scan.RenPyVersionDetector
 import com.tyranor.next.core.settings.AppIconSwitcher
 import com.tyranor.next.core.settings.AppSettingsStore
 import com.tyranor.next.core.settings.GraphicsCapabilities
@@ -300,19 +301,8 @@ object EngineLauncher {
     suspend fun launchNativeKirikiroidUi(context: Context): LaunchResult = withContext(Dispatchers.IO) {
         val app = context.applicationContext
         // 原生界面同样需要「所有文件访问」才能浏览共享存储中的游戏目录
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
-            val opened = runCatching {
-                app.startActivity(
-                    Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${app.packageName}"))
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                )
-            }.recoverCatching {
-                app.startActivity(
-                    Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                )
-            }.isSuccess
-            return@withContext if (opened) {
+        if (AllFilesAccess.isMissing()) {
+            return@withContext if (AllFilesAccess.openSettings(app)) {
                 LaunchResult.Failure.AllFilesAccessRequested
             } else {
                 LaunchResult.Failure.AllFilesAccessMissing
@@ -454,15 +444,30 @@ object EngineLauncher {
         // 三级设置（应用级 + 单游戏覆盖）一次性解析，后续 Intent 组装只消费生效值（P0-3）
         val settings = EngineSettingsResolver.resolve(context, game, path)
         defaultModule?.let { defaultModule ->
+            // 游戏自带的 script_version 比游戏库里的扫描记录新（接入 8.6 之前的扫描会把 8.6 游戏记成 8.x）；
+            // 读不到（如尚未授予存储权限）时沿用扫描记录。
+            val scriptRenpyVersion = if (game.engine == EngineType.RENPY) {
+                path?.let { RenPyVersionDetector.detectFromScriptVersion(File(it)) }
+            } else {
+                null
+            }
+            val configuredRenpyVersion = if (game.engine == EngineType.RENPY) settings.renpyVersion else null
             val module = ExternalEngineModuleRegistry.resolveModule(
                 game.engine,
-                if (game.engine == EngineType.RENPY) settings.renpyVersion else null,
-                detectedRenpyVersion = game.detectedRenpyVersion,
+                configuredRenpyVersion,
+                detectedRenpyVersion = scriptRenpyVersion ?: game.detectedRenpyVersion,
             ) ?: defaultModule
             // 先确认模块已安装，再走目录/权限门禁：否则未安装时会把用户先送去「所有文件访问」，
             // 真正的缺失原因（应安装模块）反而看不到。
-            ExternalEngineLauncher.checkInstallation(context, module, game.launchTarget)?.let {
-                return LaunchResult.Failure.ExternalModuleFailed(it)
+            ExternalEngineLauncher.checkInstallation(context, module, game.launchTarget)?.let { missing ->
+                // 例外：Ren'Py 自动选版本却读不到 script_version 时，所选模块只来自可能过期的扫描记录
+                // （如只装了 8.6 运行时、库里仍记成 8.5 的游戏）。先申请存储权限，授权后再次启动会重新读取版本。
+                if (renpyModuleChoiceUnverified(game.engine, configuredRenpyVersion, scriptRenpyVersion) &&
+                    module.requiresGameDirectoryPath && path != null
+                ) {
+                    requestGameStorageAccess(context, game, path)?.let { return it }
+                }
+                return LaunchResult.Failure.ExternalModuleFailed(missing)
             }
             if (module.requiresGameDirectoryPath) {
                 requestGameStorageAccess(context, game, path)?.let { return it }
@@ -626,16 +631,14 @@ object EngineLauncher {
             return LaunchResult.Failure.EngineLibraryPackFailed(packId)
         }
         return try {
-            val playtimeSession = if (GamePlaytimeRepository.supports(game.engine) && game.uri.isNotBlank()) {
-                java.util.UUID.randomUUID().toString() to GamePlaytimeRepository.nextSessionStartedAt(context)
-            } else {
-                null
-            }
             val intent = buildIntent(context, game.engine, path, game, patchChoice, krSafMirror, settings).apply {
                 putExtra(LaunchContract.ROOT_URI, game.uri)
-                playtimeSession?.let { (sessionId, startedAt) ->
-                    putExtra(LaunchContract.PLAYTIME_SESSION_ID, sessionId)
-                    putExtra(LaunchContract.PLAYTIME_SESSION_STARTED_AT, startedAt)
+                if (GamePlaytimeRepository.supports(game.engine) && game.uri.isNotBlank()) {
+                    val wallStartedAt = System.currentTimeMillis()
+                    val sessionOrder = GamePlaytimeRepository.nextSessionOrder(context, wallStartedAt)
+                    putExtra(LaunchContract.PLAYTIME_SESSION_ID, java.util.UUID.randomUUID().toString())
+                    putExtra(LaunchContract.PLAYTIME_SESSION_STARTED_AT, sessionOrder)
+                    putExtra(LaunchContract.PLAYTIME_SESSION_WALL_STARTED_AT, wallStartedAt)
                 }
             }
             // Intent 组装后、真正拉起引擎前最后一次确认，取消后不 startActivity
@@ -1108,28 +1111,13 @@ object EngineLauncher {
      * Match RinneMobile's requirement: ask the user to enable "Manage all files" before launching.
      */
     private fun requestAllFilesAccessIfNeeded(context: Context, game: ScanGame, path: String): LaunchResult.Failure? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
-        if (Environment.isExternalStorageManager()) return null
+        if (!AllFilesAccess.isMissing()) return null
         // A persisted SAF tree grant is sufficient for the mirror itself. Direct
         // directory/MediaStore supplementation remains best-effort on restricted ROMs.
         if (game.engine == EngineType.KIRIKIRI && GamePathUtils.isRemovableStoragePath(path)) return null
         if (!needsAllFilesAccess(path)) return null
 
-        val app = context.applicationContext
-        val packageUri = Uri.parse("package:${app.packageName}")
-        val opened = runCatching {
-            app.startActivity(
-                Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, packageUri)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
-        }.recoverCatching {
-            app.startActivity(
-                Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
-        }.isSuccess
-
-        return if (opened) {
+        return if (AllFilesAccess.openSettings(context)) {
             LaunchResult.Failure.AllFilesAccessRequested
         } else {
             LaunchResult.Failure.AllFilesAccessMissing
@@ -1375,6 +1363,7 @@ object EngineLauncher {
                     putExtra(LaunchContract.LAUNCH_TARGET, game.launchTarget)
                     putExtra(LaunchContract.LAUNCH_MODE, LaunchContract.LAUNCH_MODE_ONS)
                     putExtra(LaunchContract.IGNORE_CUTOUT, ons.ignoreCutout)
+                    putLaunchedGraphicsSettings(game.engine, settings)
                 }
             }
 
@@ -1581,6 +1570,9 @@ object EngineLauncher {
         game: ScanGame,
         settings: ResolvedEngineSettings,
     ): Intent = Intent(context, FramebufferGameActivity::class.java).apply {
+        // RealLive / AVG32 / UK2 与 Siglus 共用同一 libsiglus.so 运行库并走 CPU 帧缓冲 ABI，
+        // 滤镜设置与单游戏覆盖键沿用 Siglus，不另立偏好键。
+        putLaunchedGraphicsSettings(game.engine, settings)
         putExtra(LaunchContract.PATH, path)
         putExtra(LaunchContract.GAME_PATH, path)
         putExtra(LaunchContract.PROJECT_ROOT, path)
@@ -2253,6 +2245,18 @@ object EngineLauncher {
         putGraphicsExtras(GraphicsLaunchPolicy.extras(settings, capability))
     }
 
+    /**
+     * 内置滤镜宿主的滤镜下发：设置取哪一族、能力按哪一族算，都由
+     * [GraphicsLaunchPolicy.launchedExtras] 单点决定，避免「ONS 分支误用 siglusGraphics」
+     * 这类接线错误只能靠真机才发现。无内置滤镜宿主的引擎不下发（由各自分支已有逻辑决定）。
+     */
+    private fun Intent.putLaunchedGraphicsSettings(engine: EngineType, settings: ResolvedEngineSettings) {
+        val extras = GraphicsLaunchPolicy.launchedExtras(
+            engine, settings.siglusGraphics, settings.onsGraphics)
+            ?: return
+        putGraphicsExtras(extras)
+    }
+
     private fun fallbackChainStartingWith(version: String): List<String> =
         (listOf(version) + ARTEMIS_DEFAULT_FALLBACK_CHAIN.filterNot { it == version }).distinct()
 
@@ -2328,6 +2332,12 @@ object EngineLauncher {
             if (useRpgMakerRuntime) {
                 rpgMakerVersion?.let { putExtra(LaunchContract.RPG_MAKER_VERSION, it) }
                 putExtra(LaunchContract.RPG_LEGACY_RENDERER, rpgLegacyRenderer)
+                // MZ 专有：Effekseer 闸门与音频流式解码。MV 会话不下发，宿主按缺省值与
+                // 引擎类型门控（见 RpgMakerActivity 的 RPG_EFFEKSEER_MODE 读取）。
+                if (game.engine == EngineType.RPG_MZ) {
+                    putExtra(LaunchContract.RPG_EFFEKSEER_MODE, settings.rpgEffekseerMode)
+                    putExtra(LaunchContract.RPG_AUDIO_STREAMING, settings.rpgAudioStreaming)
+                }
             }
         }
     }
@@ -2978,3 +2988,15 @@ internal fun krFontLaunchExtras(
     add(LaunchContract.FONT_GLOBAL_FORCE to globalForceFont)
     if (forceFontGameScope) add(LaunchContract.FONT_SCOPE_FORCE to LaunchContract.SCOPE_GAME)
 }
+
+/**
+ * Ren'Py 自动选版本、却没读到游戏的 script_version 时，所选模块只来自扫描记录，可能已过期。
+ * 此时模块缺失不一定是真缺失，启动流程应先申请存储权限，授权后再次启动会重新读取版本。
+ */
+internal fun renpyModuleChoiceUnverified(
+    engine: EngineType,
+    configuredRenpyVersion: String?,
+    scriptRenpyVersion: String?,
+): Boolean = engine == EngineType.RENPY &&
+    scriptRenpyVersion == null &&
+    ExternalEngineModuleRegistry.moduleForRenpyVersion(configuredRenpyVersion) == null

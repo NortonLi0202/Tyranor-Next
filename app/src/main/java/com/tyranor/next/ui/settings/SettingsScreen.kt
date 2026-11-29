@@ -2,8 +2,6 @@ package com.tyranor.next.ui.settings
 
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
-import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.Settings
 import android.widget.Toast
@@ -80,6 +78,7 @@ import com.tyranor.next.core.settings.GraphicsFamily
 import com.tyranor.next.core.settings.GraphicsSettings
 import com.tyranor.next.core.settings.EngineSettingsStore
 import com.tyranor.next.core.game.storage.GameLibraryFacade
+import com.tyranor.next.core.game.storage.AllFilesAccess
 import com.tyranor.next.theme.AppThemeColors
 import com.tyranor.next.theme.NavWhite
 import com.tyranor.next.theme.PageSecondaryTextColor
@@ -126,6 +125,7 @@ import com.tyranor.next.ui.common.motion.skipEntranceOnDrag
 import com.tyranor.next.ui.common.motion.staggeredEntrance
 import com.tyranor.next.ui.common.formatUiDecimal
 import com.tyranor.next.ui.common.glassNavBottomInset
+import com.tyranor.next.core.updater.AppGitHubRepository
 import com.tyranor.next.core.updater.GitHubUpdateChecker
 import com.tyranor.next.core.updater.UpdateApkDownloader
 import com.tyranor.next.core.updater.UpdateCandidate
@@ -772,7 +772,7 @@ fun SettingsScreen(
                                         ctx.startActivity(
                                             Intent(
                                                 Intent.ACTION_VIEW,
-                                                Uri.parse("https://github.com/Weiss-UltimateSavior/Tyranor-Next/releases"),
+                                                Uri.parse(AppGitHubRepository.RELEASES_URL),
                                             ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                                         )
                                     }
@@ -959,9 +959,13 @@ internal fun EngineSettingsDetailScreen(kind: EngineSettingsKind) {
     var rpgSaveInterop by remember { mutableStateOf(EngineSettingsStore.isRpgSaveInterop(ctx)) }
     var rpgMvVersion by remember { mutableStateOf(EngineSettingsStore.getRpgMvEngineVersion(ctx)) }
     var rpgMzVersion by remember { mutableStateOf(EngineSettingsStore.getRpgMzEngineVersion(ctx)) }
+    // MZ（TynMZ-0.2）专有：只在 MZ 版本选中 v2 时可操作（见下方 RPG Maker 卡片的可见性判定）
+    var rpgEffekseerMode by remember { mutableStateOf(EngineSettingsStore.getRpgEffekseerMode(ctx)) }
+    var rpgAudioStreaming by remember { mutableStateOf(EngineSettingsStore.isRpgAudioStreaming(ctx)) }
     var rpg by remember { mutableStateOf(EngineSettingsStore.loadRpgMaker(ctx)) }
     var renpyVersion by remember { mutableStateOf(EngineSettingsStore.getRenpyVersion(ctx)) }
     var renpy by remember { mutableStateOf(EngineSettingsStore.loadRenPy(ctx)) }
+    var renpy86 by remember { mutableStateOf(EngineSettingsStore.loadRenPy86(ctx)) }
     var siglusLanguage by remember { mutableStateOf(EngineSettingsStore.getSiglusLanguage(ctx)) }
     var fbNls by remember { mutableStateOf(EngineSettingsStore.getFbNls(ctx)) }
     var fvpNls by remember { mutableStateOf(EngineSettingsStore.getFvpNls(ctx)) }
@@ -1097,12 +1101,15 @@ internal fun EngineSettingsDetailScreen(kind: EngineSettingsKind) {
                 EngineSettingsStore.setRpgSaveInterop(ctx, rpgSaveInterop)
                 EngineSettingsStore.setRpgMvEngineVersion(ctx, rpgMvVersion)
                 EngineSettingsStore.setRpgMzEngineVersion(ctx, rpgMzVersion)
+                EngineSettingsStore.setRpgEffekseerMode(ctx, rpgEffekseerMode)
+                EngineSettingsStore.setRpgAudioStreaming(ctx, rpgAudioStreaming)
                 EngineSettingsStore.saveRpgMaker(ctx, rpg)
             }
 
             EngineSettingsKind.RENPY -> {
                 EngineSettingsStore.setRenpyVersion(ctx, renpyVersion)
                 EngineSettingsStore.saveRenPy(ctx, renpy)
+                EngineSettingsStore.saveRenPy86(ctx, renpy86)
             }
 
             EngineSettingsKind.SIGLUS -> EngineSettingsStore.setSiglusLanguage(ctx, siglusLanguage)
@@ -1162,7 +1169,8 @@ internal fun EngineSettingsDetailScreen(kind: EngineSettingsKind) {
                 krSwCompress, krOglCompress, krMem, krTexsize, krAccurate, krFps, isSdl3, krIs134,
                 krVCursorScale, krMenuOpa, krPatchOverlayMode,
                 ons, artKernel, artVersion, artPatch, artResolution, artSideCut, artSurfaceCache,
-                artFontCache, artPowerSaving, tyExternal, tyScoped, rpgMakerMod, rpgLegacyRenderer, rpgSaveInterop, rpgMvVersion, rpgMzVersion, rpg, renpyVersion, renpy, siglusLanguage, fbNls,
+                artFontCache, artPowerSaving, tyExternal, tyScoped, rpgMakerMod, rpgLegacyRenderer, rpgSaveInterop, rpgMvVersion, rpgMzVersion,
+                rpgEffekseerMode, rpgAudioStreaming, rpg, renpyVersion, renpy, renpy86, siglusLanguage, fbNls,
                 fvpNls, fvpSystemFont, fvpTextHidpi, fvpFont,
                 xs35Scoped, xs35Renderer, xs35IntegerScale, xs35MuteUnfocus,
                 xs4Scoped, xs4Encoding, xs4FontGothic, xs4FontMincho, xs4Joypad, xs4MsgskipDelay,
@@ -1210,9 +1218,12 @@ internal fun EngineSettingsDetailScreen(kind: EngineSettingsKind) {
                 onRpgSaveInterop = { rpgSaveInterop = it },
                 onRpgMvVersion = { rpgMvVersion = it },
                 onRpgMzVersion = { rpgMzVersion = it },
+                onRpgEffekseerMode = { rpgEffekseerMode = it },
+                onRpgAudioStreaming = { rpgAudioStreaming = it },
                 onRpg = { rpg = it },
                 onRenpyVersion = { renpyVersion = it },
                 onRenpy = { renpy = it },
+                onRenpy86 = { renpy86 = it },
                 onSiglusLanguage = { siglusLanguage = it },
                 onFbNls = { fbNls = it },
                 onFvpNls = { fvpNls = it },
@@ -1269,8 +1280,9 @@ private fun LazyListPlaceholder(
     artPowerSaving: String,
     tyExternal: Boolean, tyScoped: Boolean, rpgMakerMod: Boolean,
     rpgLegacyRenderer: Boolean, rpgSaveInterop: Boolean, rpgMvVersion: String, rpgMzVersion: String,
+    rpgEffekseerMode: String, rpgAudioStreaming: Boolean,
     rpg: EngineSettingsStore.RpgMaker,
-    renpyVersion: String, renpy: EngineSettingsStore.RenPy, siglusLanguage: String,
+    renpyVersion: String, renpy: EngineSettingsStore.RenPy, renpy86: EngineSettingsStore.RenPy86, siglusLanguage: String,
     fbNls: String,
     fvpNls: String, fvpSystemFont: Boolean, fvpTextHidpi: Boolean, fvpFont: String,
     xs35Scoped: Boolean, xs35Renderer: String, xs35IntegerScale: Boolean, xs35MuteUnfocus: Boolean,
@@ -1298,9 +1310,11 @@ private fun LazyListPlaceholder(
     onArtPowerSaving: (String) -> Unit,
     onTyExternal: (Boolean) -> Unit, onTyScoped: (Boolean) -> Unit, onRpgMakerMod: (Boolean) -> Unit,
     onRpgLegacyRenderer: (Boolean) -> Unit, onRpgSaveInterop: (Boolean) -> Unit, onRpgMvVersion: (String) -> Unit, onRpgMzVersion: (String) -> Unit,
+    onRpgEffekseerMode: (String) -> Unit, onRpgAudioStreaming: (Boolean) -> Unit,
     onRpg: (EngineSettingsStore.RpgMaker) -> Unit,
     onRenpyVersion: (String) -> Unit,
     onRenpy: (EngineSettingsStore.RenPy) -> Unit,
+    onRenpy86: (EngineSettingsStore.RenPy86) -> Unit,
     onSiglusLanguage: (String) -> Unit,
     onFbNls: (String) -> Unit,
     onFvpNls: (String) -> Unit,
@@ -1518,6 +1532,21 @@ private fun LazyListPlaceholder(
                 SwitchPreference(title = stringResource(R.string.engine_settings_save_interop), checked = rpgSaveInterop, onCheckedChange = onRpgSaveInterop)
                 DropdownRow(stringResource(R.string.engine_settings_engine_version_mv), rpgMvVersionOptions(), rpgMvVersion, onRpgMvVersion)
                 DropdownRow(stringResource(R.string.engine_settings_engine_version_mz), rpgMzVersionOptions(), rpgMzVersion, onRpgMzVersion)
+                // TynMZ-0.2 专有：两项都只影响 MZ v2 会话，MV 的三条链路不读它们。
+                // 只在选中 MZ v2 时显示——显示在 v0 下面会让人以为对 Tyranor-2.3.4 生效。
+                if (rpgMzVersion == EngineSettingsStore.RPG_MZ_V2) {
+                    DropdownRow(
+                        stringResource(R.string.engine_settings_rpg_effekseer_mode),
+                        rpgEffekseerModeOptions(),
+                        rpgEffekseerMode,
+                        onRpgEffekseerMode,
+                    )
+                    SwitchPreference(
+                        title = stringResource(R.string.engine_settings_rpg_audio_streaming),
+                        checked = rpgAudioStreaming,
+                        onCheckedChange = onRpgAudioStreaming,
+                    )
+                }
             }
         }
 
@@ -1539,6 +1568,10 @@ private fun LazyListPlaceholder(
 
         if (kind == EngineSettingsKind.RENPY) cardItem {
             RenPySettingsCard(settings = renpy, onSettings = onRenpy)
+        }
+
+        if (kind == EngineSettingsKind.RENPY) cardItem {
+            RenPy86SettingsCard(settings = renpy86, onSettings = onRenpy86)
         }
 
         if (kind == EngineSettingsKind.SIGLUS) cardItem {
@@ -2122,21 +2155,8 @@ private fun isScanDirValid(context: android.content.Context, uri: String): Boole
  * 尝试打开系统授权页并返回 true（调用方应提示用户并暂不保存），与 EngineLauncher 启动前校验保持一致。
  */
 private fun guideAllFilesAccessIfNeeded(context: android.content.Context, path: String): Boolean {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
-    if (Environment.isExternalStorageManager()) return false
+    if (!AllFilesAccess.isMissing()) return false
     if (!EngineLauncher.needsAllFilesAccess(path)) return false
-    val app = context.applicationContext
-    val packageUri = Uri.parse("package:${app.packageName}")
-    runCatching {
-        app.startActivity(
-            Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, packageUri)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        )
-    }.recoverCatching {
-        app.startActivity(
-            Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        )
-    }
+    AllFilesAccess.openSettings(context)
     return true
 }
